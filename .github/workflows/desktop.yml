@@ -23,3 +23,11 @@ jobs:
       - run: flutter test
       - run: dart script/fixture.dart
       - run: flutter build ${{ matrix.target }} --release
+      - name: Save Windows desktop bundle
+        if: matrix.target == 'windows' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: DiskWisp-Windows-x64
+          path: build/windows/x64/runner/Release/
+          if-no-files-found: error
+          retention-days: 7
