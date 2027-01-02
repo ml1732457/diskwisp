@@ -11,9 +11,18 @@
 
 DiskWisp is an open-source disk analyzer and cleaner for **macOS and Windows**. Find duplicate files, inspect Xcode and Gradle caches, and see how much space local AI models use. Scans run on your computer. No account or subscription required.
 
-**1.0.1 · Source build only.** [Build on macOS or Windows](#run-from-source) · [中文运行指南](docs/zh-CN.md#从源码运行)
+**1.0.1 preview**
 
-![DiskWisp Smart Scan separates eligible and protected space and lists individual files by category](docs/images/scan-en.png)
+[**Download for Mac**](https://github.com/ml1732457/diskwisp/releases/download/v1.0.1-preview.1/DiskWisp-1.0.1-macOS-universal.zip) · [**Download for Windows**](https://github.com/ml1732457/diskwisp/releases/download/v1.0.1-preview.1/DiskWisp-1.0.1-Windows-x64.zip) · [Release notes & checksums](https://github.com/ml1732457/diskwisp/releases/tag/v1.0.1-preview.1)
+
+- **macOS 12+ (Apple silicon and Intel)** — Unzip and drag DiskWisp to Applications. Ad hoc signed and unnotarized. macOS may block launch.
+- **Windows x64** — Extract the entire ZIP and open DiskWisp.exe. Unsigned and awaiting hands-on testing. For missing runtime errors, install [Microsoft VC++ x64](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+
+Start with a scan. Back up important files before cleanup. Permanent deletion cannot be undone.
+
+![Overview and Smart Scan with sample data](docs/images/tour-en.gif)
+
+[Full-resolution scan results](docs/images/scan-en.png)
 
 *Example scan with sample data. Of 5 GB analyzed, 900 MB can be selected for review. The other 4.1 GB stays protected.*
 

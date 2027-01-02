@@ -5,9 +5,18 @@
 
 DiskWisp 是一款免费开源的 macOS 和 Windows 磁盘分析与清理工具。你可以逐层查找占空间的文件夹，核对重复下载的文件，查看开发缓存和本地 AI 模型的大小。扫描和比对在本机完成，无需注册或订阅。
 
-**1.0.1 目前提供源码，暂无官方安装包。** [查看运行步骤](#从源码运行)
+**1.0.1 预览版**
 
-![智能扫描结果，展示可选清理和受保护空间](images/scan.png)
+[**下载 Mac 版**](https://github.com/ml1732457/diskwisp/releases/download/v1.0.1-preview.1/DiskWisp-1.0.1-macOS-universal.zip) · [**下载 Windows 版**](https://github.com/ml1732457/diskwisp/releases/download/v1.0.1-preview.1/DiskWisp-1.0.1-Windows-x64.zip) · [版本说明和校验值](https://github.com/ml1732457/diskwisp/releases/tag/v1.0.1-preview.1)
+
+- **macOS 12+（Apple 芯片和 Intel）** 解压后将 DiskWisp 拖入「应用程序」。仅有临时签名，未经 Apple 公证，系统可能阻止打开。
+- **Windows x64** 解压整个文件夹后运行 DiskWisp.exe。未签名，尚未完成真机验证。如缺少运行库，请安装 [Microsoft VC++ x64](https://aka.ms/vs/17/release/vc_redist.x64.exe)。
+
+首次体验建议只扫描。请先备份重要文件，永久删除无法撤销。
+
+![概览和智能扫描示例](images/tour-zh.gif)
+
+[查看高清扫描截图](images/scan.png)
 
 上图使用示例数据。扫描统计了 **5 GB**，其中 **900 MB** 可以勾选，另外 **4.1 GB** 受保护。最终释放多少，还取决于选择和实际处理结果。
 
