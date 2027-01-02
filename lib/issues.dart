@@ -1,3 +1,4 @@
+import 'settings.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -77,16 +78,23 @@ class _IssuePanelState extends State<IssuePanel> {
   @override
   Widget build(BuildContext context) {
     final totals = [r.errors, r.skips, r.duplicates];
-    const labels = ['读取失败', '已跳过', '硬链接去重'];
+    final labels = [
+      tr('读取失败', 'Unreadable'),
+      tr('已跳过', 'Skipped'),
+      tr('硬链接去重', 'Hard links')
+    ];
     const icons = [
       Icons.lock_outline_rounded,
       Icons.skip_next_outlined,
       Icons.link_rounded
     ];
-    const hints = [
-      '权限不足或文件已变化时，该项目可能未计入占用。',
-      '扫描会略过符号链接、特殊文件和其他磁盘，避免跨目录重复统计。',
-      '多个路径指向同一份文件，空间只计入第一次扫描到的位置。'
+    final hints = [
+      tr('权限不足或文件已变化时，该项目可能未计入占用。',
+          'Access denied or file changed, Size may be missing. '),
+      tr('扫描会略过符号链接、特殊文件和其他磁盘，避免跨目录重复统计。',
+          'Scan skips links, special files and other volumes, to avoid double counting. '),
+      tr('多个路径指向同一份文件，空间只计入第一次扫描到的位置。',
+          'Multiple paths reference one file, Only the first location is counted. ')
     ];
     final q = search.text.toLowerCase().trim();
     final rows = r.issues[tab]
@@ -96,7 +104,7 @@ class _IssuePanelState extends State<IssuePanel> {
         .toList();
     return Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
-        backgroundColor: Colors.white,
+        backgroundColor: surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         child: SizedBox(
             width: 680,
@@ -107,28 +115,25 @@ class _IssuePanelState extends State<IssuePanel> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(children: [
-                        const Icon(Icons.fact_check_outlined,
-                            color: teal, size: 23),
-                        const SizedBox(width: 10),
-                        const Text('未计入的项目',
+                        Icon(Icons.fact_check_outlined, color: teal, size: 23),
+                        SizedBox(width: 10),
+                        Text(tr('未计入的项目', 'Excluded items'),
                             style: TextStyle(
                                 fontSize: 19, fontWeight: FontWeight.w700)),
                         const Spacer(),
                         IconButton(
-                            tooltip: '关闭',
+                            tooltip: tr('关闭', 'Close'),
                             onPressed: () => Navigator.pop(context),
-                            icon: const Icon(Icons.close_rounded,
+                            icon: Icon(Icons.close_rounded,
                                 color: muted, size: 20))
                       ]),
-                      const SizedBox(height: 12),
+                      SizedBox(height: 12),
                       Row(children: [
                         for (int i = 0; i < 3; i++) ...[
-                          if (i != 0) const SizedBox(width: 10),
+                          if (i != 0) SizedBox(width: 10),
                           Expanded(
                               child: Material(
-                                  color: i == tab
-                                      ? const Color(0xffeaf1ff)
-                                      : const Color(0xfff5f7fb),
+                                  color: i == tab ? accentBg : soft,
                                   borderRadius: BorderRadius.circular(12),
                                   child: InkWell(
                                       borderRadius: BorderRadius.circular(12),
@@ -144,7 +149,7 @@ class _IssuePanelState extends State<IssuePanel> {
                                             Icon(icons[i],
                                                 size: 18,
                                                 color: tab == i ? teal : muted),
-                                            const SizedBox(width: 7),
+                                            SizedBox(width: 7),
                                             Expanded(
                                                 child: Text(labels[i],
                                                     style: TextStyle(
@@ -166,31 +171,34 @@ class _IssuePanelState extends State<IssuePanel> {
                       Padding(
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           child: Text(hints[tab],
-                              style:
-                                  const TextStyle(fontSize: 13, color: muted))),
+                              style: TextStyle(fontSize: 13, color: muted))),
                       SizedBox(
                           height: 36,
                           child: TextField(
                               controller: search,
                               onChanged: (_) => setState(() {}),
-                              style: const TextStyle(fontSize: 13),
+                              style: TextStyle(fontSize: 13),
                               decoration: InputDecoration(
-                                  prefixIcon: const Icon(Icons.search_rounded,
-                                      size: 19),
-                                  hintText: '搜索应用、路径或原因',
-                                  hintStyle: const TextStyle(color: muted),
+                                  prefixIcon:
+                                      Icon(Icons.search_rounded, size: 19),
+                                  hintText: tr('搜索应用、路径或原因',
+                                      'Search apps, paths or reasons'),
+                                  hintStyle: TextStyle(color: muted),
                                   contentPadding: EdgeInsets.zero,
                                   filled: true,
-                                  fillColor: const Color(0xfff5f7fb),
+                                  fillColor: soft,
                                   border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(10),
                                       borderSide: BorderSide.none)))),
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                       Expanded(
                           child: rows.isEmpty
                               ? Center(
-                                  child: Text(q.isEmpty ? '这类项目为空' : '没有匹配的记录',
-                                      style: const TextStyle(color: muted)))
+                                  child: Text(
+                                      q.isEmpty
+                                          ? tr('这类项目为空', 'No entries')
+                                          : tr('没有匹配的记录', 'No matches'),
+                                      style: TextStyle(color: muted)))
                               : ListView.builder(
                                   key: ValueKey((tab, q)),
                                   itemCount: rows.length,
@@ -200,7 +208,7 @@ class _IssuePanelState extends State<IssuePanel> {
                                     final short = canonical(p.normalize(path))
                                         .replaceFirst(home, '~');
                                     return DecoratedBox(
-                                        decoration: const BoxDecoration(
+                                        decoration: BoxDecoration(
                                             border: Border(
                                                 bottom: BorderSide(
                                                     color: line, width: .6))),
@@ -219,7 +227,7 @@ class _IssuePanelState extends State<IssuePanel> {
                                                               9)),
                                                   child: Icon(icons[tab],
                                                       color: teal, size: 18))),
-                                          const SizedBox(width: 12),
+                                          SizedBox(width: 12),
                                           Expanded(
                                               child: Tooltip(
                                                   message: path,
@@ -236,37 +244,34 @@ class _IssuePanelState extends State<IssuePanel> {
                                                             overflow:
                                                                 TextOverflow
                                                                     .ellipsis,
-                                                            style: const TextStyle(
+                                                            style: TextStyle(
                                                                 fontSize: 14,
                                                                 fontWeight:
                                                                     FontWeight
                                                                         .w600)),
-                                                        const SizedBox(
-                                                            height: 3),
+                                                        SizedBox(height: 3),
                                                         Text(short,
                                                             maxLines: 1,
                                                             overflow:
                                                                 TextOverflow
                                                                     .ellipsis,
-                                                            style:
-                                                                const TextStyle(
-                                                                    fontSize:
-                                                                        12,
-                                                                    color:
-                                                                        muted))
+                                                            style: TextStyle(
+                                                                fontSize: 12,
+                                                                color: muted))
                                                       ]))),
-                                          const SizedBox(width: 12),
-                                          Text(reason,
+                                          SizedBox(width: 12),
+                                          Text(local(reason),
                                               style: TextStyle(
                                                   fontSize: 12,
                                                   color: tab == 0
                                                       ? const Color(0xff97601a)
                                                       : muted)),
-                                          const SizedBox(width: 8),
+                                          SizedBox(width: 8),
                                           IconButton(
                                               tooltip: copied == path
-                                                  ? '已复制'
-                                                  : '复制完整路径',
+                                                  ? tr('已复制', 'Copied')
+                                                  : tr('复制完整路径',
+                                                      'Copy full path'),
                                               onPressed: () async {
                                                 await Clipboard.setData(
                                                     ClipboardData(text: path));
@@ -284,17 +289,17 @@ class _IssuePanelState extends State<IssuePanel> {
                                                       : muted))
                                         ]));
                                   })),
-                      const Divider(height: 1, color: line),
-                      const SizedBox(height: 10),
+                      Divider(height: 1, color: line),
+                      SizedBox(height: 10),
                       Row(children: [
                         Expanded(
                             child: Text(
-                                '显示 ${rows.length} 项，共 ${totals[tab]} 项${totals[tab] > 500 ? " · 仅保留前 500 条记录" : ""}',
-                                style: const TextStyle(
-                                    color: muted, fontSize: 12))),
+                                tr('显示 ${rows.length} 项，共 ${totals[tab]} 项${totals[tab] > 500 ? " · 仅保留前 500 条记录" : ""}',
+                                    'Showing ${rows.length} items, total ${totals[tab]} items${totals[tab] > 500 ? " · Showing first 500 records" : ""}'),
+                                style: TextStyle(color: muted, fontSize: 12))),
                         FilledButton(
                             onPressed: () => Navigator.pop(context),
-                            child: const Text('完成'))
+                            child: Text(tr('完成', 'Done')))
                       ])
                     ]))));
   }

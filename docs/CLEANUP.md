@@ -20,3 +20,7 @@
 - 永久删除从叶节点开始，发生错误时已删除部分无法回滚。关闭相关应用，检查权限，重新扫描后再判断剩余项。
 
 实现见 [规则](../lib/rules.dart)、[复核](../lib/guard.dart) 和 [清理与恢复](../lib/cleanup.dart)。参考 [Gradle 目录清理](https://docs.gradle.org/current/userguide/directory_layout.html#dir:gradle_user_home:cache_cleanup) 与 [npm cache](https://docs.npmjs.com/cli/v11/commands/npm-cache/)。
+
+## 1.0.1
+
+保护名单优先于清理规则。新识别的 Cargo、Puppeteer 等缓存须逐项选择，Ollama 和 Hugging Face 模型仅统计。重复文件扫描检查所选文件夹最多 50000 个目录项，跳过隐藏目录、硬链接、符号链接和部分敏感类型。文件内容相同仍可能有不同的标签、权限和用途，隔离前请核对保留路径。跨卷移动可能失败。

@@ -134,15 +134,62 @@ Map<String, Rule> makeRules() {
   ]) {
     dev(path, path.split('/').last, Risk.review, '可能有工程锁定特定版本，尚未核实依赖关系与下载来源。');
   }
+  for (final pair in moreCaches.entries) {
+    final key = canonical('$home/${pair.key}');
+    result[key] = buildCache(key) ??
+        (
+          group: Group.dev,
+          title: pair.value,
+          risk: Risk.protect,
+          note: '仅分析，保留本地模型、工具依赖和离线内容。'
+        );
+  }
   return result;
 }
 
 // 只匹配具体工具的可再生成目录，避免把整个工程、依赖仓库或归档作为清理项。
+final Map<String, String> moreCaches = {
+  if (Platform.isMacOS) ...{
+    'Library/Caches/Homebrew': 'Homebrew',
+    'Library/Caches/pip': 'pip',
+    'Library/Caches/CocoaPods': 'CocoaPods',
+    'Library/Caches/org.swift.swiftpm': 'SwiftPM',
+    'Library/Caches/uv': 'uv',
+    'Library/Caches/ms-playwright': 'Playwright'
+  },
+  if (Platform.isWindows) ...{
+    'AppData/Local/pip/Cache': 'pip',
+    'AppData/Local/uv/cache': 'uv',
+    'AppData/Local/ms-playwright': 'Playwright',
+    'AppData/Local/Yarn/Cache': 'Yarn'
+  },
+  '.cache/puppeteer': 'Puppeteer',
+  '.bun/install/cache': 'Bun',
+  '.cargo/registry/cache': 'Cargo',
+  '.cache/huggingface/hub': 'Hugging Face 模型',
+  '.ollama/models': 'Ollama 模型'
+};
 Rule? buildCache(String path) {
   final root = canonical(home);
   final key = canonical(path);
   if (!key.startsWith('$root/')) return null;
   final rel = key.substring(root.length + 1);
+  if (!rel.startsWith('Library/Caches/') &&
+      !rel.startsWith('Library/Developer/') &&
+      !rel.startsWith('.gradle/')) {
+    for (final pair in moreCaches.entries) {
+      if (rel == canonical(pair.key) &&
+          ['pip', 'Yarn', 'Cargo', 'Puppeteer', 'Playwright']
+              .contains(pair.value)) {
+        return (
+          group: Group.dev,
+          title: pair.value,
+          risk: Risk.fetch,
+          note: '离线运行可能受影响，必须单独勾选并确认下载来源。'
+        );
+      }
+    }
+  }
   Rule build(String title, String note) =>
       (group: Group.dev, title: title, risk: Risk.build, note: note);
   if (rel.startsWith('.gradle/wrapper/dists/') &&

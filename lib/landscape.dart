@@ -1,3 +1,4 @@
+import 'settings.dart' show dark;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
@@ -13,14 +14,22 @@ class Landscape extends CustomPainter {
       c.drawRect(
           rect,
           brush
-            ..shader = const LinearGradient(colors: [
-              Color(0xfff2f6ff),
-              Color(0xffe2eeff),
-              Color(0xffd3e7ff)
-            ]).createShader(rect));
+            ..shader = LinearGradient(
+                    colors: dark
+                        ? const [
+                            Color(0xff20293f),
+                            Color(0xff253256),
+                            Color(0xff283c69)
+                          ]
+                        : const [
+                            Color(0xfff2f6ff),
+                            Color(0xffe2eeff),
+                            Color(0xffd3e7ff)
+                          ])
+                .createShader(rect));
     }
     c.save();
-    final scale = centered ? 1.16 : math.min(s.width / 715, s.height / 235);
+    final scale = centered ? 0.88 : math.min(s.width / 715, s.height / 235);
     c.translate(centered ? s.width / 2 : s.width - 162 * scale, s.height * .48);
     c.scale(scale);
     final stroke = Paint()

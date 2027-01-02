@@ -1,3 +1,5 @@
+import 'package:diskwisp/duplicates.dart';
+import 'package:diskwisp/protection.dart';
 import 'dart:io';
 import 'dart:isolate';
 import 'package:path/path.dart' as p;
@@ -89,5 +91,28 @@ Future<void> main(List<String> args) async {
           records().any((e) => e.state == '已永久删除') &&
           records().any((e) => e.state == '已恢复'),
       '永久删除与记录');
+  final folder = Directory(p.join(home, 'Downloads'))..createSync();
+  final a = File(p.join(folder.path, 'A'))
+    ..writeAsBytesSync(List.filled(8192, 42));
+  final b = File(p.join(folder.path, 'B'))
+    ..writeAsBytesSync(List.filled(8192, 42));
+  File(p.join(folder.path, 'C')).writeAsBytesSync(List.filled(8192, 43));
+  final group = findCopies(folder.path).groups.single;
+  check(group.length == 2, '同大小但内容不同');
+  final keeper = group.singleWhere((e) => e.path == a.path);
+  final duplicate = group.singleWhere((e) => e.path == b.path);
+  Protection.save([folder.path]);
+  await blocked(isolateCopy(keeper, duplicate));
+  Protection.save([]);
+  await isolateCopy(keeper, duplicate);
+  check(!b.existsSync() && a.existsSync(), '保留一份');
+  await restore(records().singleWhere((e) => e.recoverable));
+  check(b.existsSync(), '副本恢复');
+  final fresh = findCopies(folder.path).groups.single;
+  a.writeAsStringSync('changed');
+  await blocked(isolateCopy(fresh.singleWhere((e) => e.path == a.path),
+      fresh.singleWhere((e) => e.path == b.path)));
+  check(b.existsSync(), '保留项发生变化');
+  stdout.writeln('PASS · 副本隔离、保护、恢复和保留项变化');
   stdout.writeln('PASS · 隔离、同名保护、恢复、永久删除、变更拦截、记录、统计');
 }

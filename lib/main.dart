@@ -1,4 +1,8 @@
+import 'settings.dart';
 import 'media.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'tools_panel.dart';
+import 'protection.dart';
 import 'issues.dart';
 import 'filemark.dart';
 import 'cleanup.dart';
@@ -15,24 +19,36 @@ import 'overview.dart';
 import 'rules.dart';
 import 'scan.dart';
 
-void main() => runApp(MaterialApp(
-    debugShowCheckedModeBanner: false,
-    title: 'DiskWisp',
-    theme: ThemeData(
-        filledButtonTheme: FilledButtonThemeData(
-            style: FilledButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)))),
-        colorScheme: ColorScheme.fromSeed(
-            seedColor: teal, primary: teal, surface: Colors.white),
-        scaffoldBackgroundColor: const Color(0xffffffff),
-        fontFamily: Platform.isWindows ? 'Microsoft YaHei UI' : 'PingFang SC',
-        textTheme: ThemeData.light().textTheme.apply(
-            bodyColor: ink,
-            displayColor: ink,
-            fontFamily:
-                Platform.isWindows ? 'Microsoft YaHei UI' : 'PingFang SC')),
-    home: const Dashboard()));
+void main() {
+  Protection.load();
+  settings.load();
+  runApp(ListenableBuilder(
+      listenable: settings,
+      builder: (context, child) => MaterialApp(
+          locale: Locale(settings.english ? 'en' : 'zh'),
+          supportedLocales: const [Locale('zh'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          themeMode: settings.mode,
+          themeAnimationDuration: Duration.zero,
+          theme: look(Brightness.light),
+          darkTheme: look(Brightness.dark),
+          builder: (context, child) {
+            dark = Theme.of(context).brightness == Brightness.dark;
+            return child!;
+          },
+          debugShowCheckedModeBanner: false,
+          title: 'DiskWisp',
+          home: Dashboard())));
+}
+
+ThemeData look(Brightness brightness) => ThemeData(
+    brightness: brightness,
+    colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xff385de0), brightness: brightness),
+    scaffoldBackgroundColor: brightness == Brightness.dark
+        ? const Color(0xff141824)
+        : const Color(0xfff3f6fc),
+    fontFamily: Platform.isWindows ? 'Microsoft YaHei UI' : 'PingFang SC');
 
 class Dashboard extends StatefulWidget {
   const Dashboard({super.key});
@@ -63,14 +79,12 @@ class _DashboardState extends State<Dashboard> {
   Group? filter;
   SendPort? control;
   ReceivePort? inbox;
-  static const titles = ['空间概览', '目录浏览', '大文件', '资源监视'];
-  static const symbols = [
-    Icons.pie_chart_outline_rounded,
-    Icons.folder_outlined,
-    Icons.insert_drive_file_outlined,
-    Icons.monitor_heart_outlined
-  ];
-
+  List<String> get titles => [
+        tr('空间概览', 'Overview'),
+        tr('目录浏览', 'Folders'),
+        tr('大文件', 'Large files'),
+        tr('资源监视', 'Performance')
+      ];
   @override
   void dispose() {
     control?.send(true);
@@ -85,7 +99,8 @@ class _DashboardState extends State<Dashboard> {
       selected.clear();
       landing = false;
       if (index == 0) {
-        showReport = true;
+        onlySelected = false;
+        showReport = false;
         focusGroup = null;
       }
       page = index;
@@ -102,7 +117,8 @@ class _DashboardState extends State<Dashboard> {
       selected.clear();
       landing = false;
       if (index == 0) {
-        showReport = true;
+        onlySelected = false;
+        showReport = false;
         focusGroup = null;
       }
       page = index;
@@ -137,7 +153,8 @@ class _DashboardState extends State<Dashboard> {
                 ? page
                 : 0));
     setState(() {
-      showReport = true;
+      onlySelected = false;
+      showReport = false;
       focusGroup = null;
       folded.clear();
       busy = true;
@@ -178,26 +195,36 @@ class _DashboardState extends State<Dashboard> {
   bool get fresh => !busy && !r.done && r.failure.isEmpty && r.current.isEmpty;
   Future<void> choose() async {
     try {
-      final path = await getDirectoryPath(confirmButtonText: '扫描此目录');
+      final path =
+          await getDirectoryPath(confirmButtonText: tr('扫描此目录', 'Scan folder'));
       if (path != null) {
         await start(path == '/' && Platform.isMacOS ? systemRoot : path);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('无法选择目录：$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(tr('无法选择目录：$e', 'Cannot open folder: $e'))));
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (landing) return Scaffold(body: welcome());
+    dark = Theme.of(context).brightness == Brightness.dark;
+    if (landing) {
+      return Scaffold(
+          body: LayoutBuilder(
+              builder: (_, box) => Row(children: [
+                    if (box.maxWidth >= 810)
+                      sidebar(box.maxWidth < 1000 ? 188 : 205),
+                    Expanded(child: welcome())
+                  ])));
+    }
     return Scaffold(
         body: LayoutBuilder(
             builder: (_, box) => Row(children: [
                   if (box.maxWidth >= 810)
-                    sidebar(box.maxWidth < 1000 ? 165 : 202),
+                    sidebar(box.maxWidth < 1000 ? 188 : 205),
                   Expanded(
                       child: Padding(
                           padding: EdgeInsets.symmetric(
@@ -213,7 +240,7 @@ class _DashboardState extends State<Dashboard> {
                                             ? null
                                             : () =>
                                                 setState(() => landing = true),
-                                        icon: const Icon(Icons.home_outlined)),
+                                        icon: Icon(Icons.home_outlined)),
                                   if (box.maxWidth < 810)
                                     PopupMenuButton<int>(
                                         onSelected: view,
@@ -227,25 +254,26 @@ class _DashboardState extends State<Dashboard> {
                                             ]),
                                   if (history.isNotEmpty && page != 3)
                                     IconButton(
-                                        tooltip: '返回上次结果',
+                                        tooltip: tr('返回上次结果', 'Back'),
                                         onPressed: busy ? null : back,
-                                        icon: const Icon(Icons.arrow_back)),
+                                        icon: Icon(Icons.arrow_back)),
                                   Expanded(
                                       child: Text(
                                           quick && page == 0
-                                              ? '智能扫描'
+                                              ? tr('智能扫描', 'Smart Scan')
                                               : titles[page],
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                               fontWeight: FontWeight.w800,
                                               fontSize: 22))),
                                   if (!busy && page != 3 && !fresh)
                                     TextButton.icon(
                                         onPressed: choose,
-                                        icon: const Icon(
+                                        icon: Icon(
                                             Icons.create_new_folder_outlined,
                                             size: 18),
-                                        label: const Text('选择文件夹')),
-                                  const SizedBox(width: 10),
+                                        label:
+                                            Text(tr('选择文件夹', 'Choose folder'))),
+                                  SizedBox(width: 10),
                                   if (!fresh && (page != 3 || busy))
                                     FilledButton.icon(
                                         onPressed: stopping
@@ -263,10 +291,12 @@ class _DashboardState extends State<Dashboard> {
                                                 : Icons.refresh,
                                             size: 18),
                                         label: Text(busy
-                                            ? (stopping ? '停止中' : '停止扫描')
-                                            : '重新扫描'))
+                                            ? (stopping
+                                                ? tr('停止中', 'Stopping')
+                                                : tr('停止扫描', 'Stop'))
+                                            : tr('重新扫描', 'Rescan')))
                                 ]),
-                                const SizedBox(height: 6),
+                                SizedBox(height: 6),
                                 if (!fresh && page != 3) ...[
                                   Row(children: [
                                     Icon(busy ? Icons.radar : Icons.circle,
@@ -275,58 +305,73 @@ class _DashboardState extends State<Dashboard> {
                                             busy || r.done && r.failure.isEmpty
                                                 ? teal
                                                 : Colors.orange),
-                                    const SizedBox(width: 7),
+                                    SizedBox(width: 7),
                                     Text(
                                         busy
-                                            ? '正在扫描'
+                                            ? tr('正在扫描', 'Scanning')
                                             : r.failure.isNotEmpty
-                                                ? '扫描异常'
+                                                ? tr('扫描异常', 'Scan error')
                                                 : r.done
-                                                    ? '扫描结束'
-                                                    : '已停止 · 部分结果',
-                                        style: const TextStyle(
+                                                    ? tr('扫描结束', 'Complete')
+                                                    : tr('已停止 · 部分结果',
+                                                        'Stopped · Partial results'),
+                                        style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.bold)),
-                                    const SizedBox(width: 10),
+                                    SizedBox(width: 10),
                                     Text(
-                                        '已统计 ${r.files.toString().replaceAllMapped(RegExp(r"(\d)(?=(\d{3})+$)"), (m) => "${m[1]},")} 个文件',
-                                        style: const TextStyle(
+                                        tr('已统计 ${r.files.toString().replaceAllMapped(RegExp(r"(\d)(?=(\d{3})+$)"), (m) => "${m[1]},")} 个文件',
+                                            'Scanned ${r.files.toString().replaceAllMapped(RegExp(r"(\d)(?=(\d{3})+$)"), (m) => "${m[1]},")} files'),
+                                        style: TextStyle(
                                             fontSize: 12, color: muted)),
-                                    const SizedBox(width: 12),
+                                    SizedBox(width: 12),
                                     Expanded(
                                         child: Tooltip(
-                                            message: busy ? r.current : r.root,
+                                            message: busy
+                                                ? r.current
+                                                : quick
+                                                    ? tr('智能扫描', 'Smart Scan')
+                                                    : r.root,
                                             child: Text(
                                                 busy
-                                                    ? '正在查看  ·  ${p.basename(r.current)}'
+                                                    ? tr(
+                                                        '正在查看  ·  ${p.basename(r.current)}',
+                                                        'Reading  ·  ${p.basename(r.current)}')
                                                     : r.root == systemRoot
-                                                        ? '系统盘'
-                                                        : r.root,
+                                                        ? tr('系统盘',
+                                                            'System drive')
+                                                        : quick
+                                                            ? tr('智能扫描',
+                                                                'Smart Scan')
+                                                            : r.root,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                     color: muted,
                                                     fontSize: 12)))),
                                     if (r.errors + r.skips + r.duplicates > 0)
                                       TextButton.icon(
                                           onPressed: showIssues,
-                                          icon: const Icon(Icons.info_outline,
+                                          icon: Icon(Icons.info_outline,
                                               size: 16),
-                                          label: Text(
-                                              '跳过 ${r.errors + r.skips + r.duplicates} 项')),
+                                          label: Text(tr(
+                                              '跳过 ${r.errors + r.skips + r.duplicates} 项',
+                                              'Skipped ${r.errors + r.skips + r.duplicates} items'))),
                                   ]),
-                                  const SizedBox(height: 9),
+                                  SizedBox(height: 9),
                                   if (busy)
                                     const LinearProgressIndicator(minHeight: 2),
                                   if (r.failure.isNotEmpty)
-                                    Text(r.failure,
-                                        style:
-                                            const TextStyle(color: Colors.red)),
+                                    Text(local(r.failure),
+                                        style: TextStyle(
+                                            color: dark
+                                                ? Colors.red.shade200
+                                                : Colors.red.shade800)),
                                 ],
-                                const SizedBox(height: 12),
+                                SizedBox(height: 12),
                                 Expanded(
                                     child: page == 3
-                                        ? const Monitor()
+                                        ? Monitor()
                                         : fresh
                                             ? welcome()
                                             : result()),
@@ -340,22 +385,22 @@ class _DashboardState extends State<Dashboard> {
         ? teal
         : tap == null
             ? const Color(0xff929eb0)
-            : const Color(0xff485970);
+            : ink;
     return Padding(
         padding: const EdgeInsets.only(bottom: 3),
         child: Material(
-            color: active ? const Color(0xffe4edff) : Colors.transparent,
+            color: active ? accentBg : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
             child: InkWell(
                 onTap: tap,
                 borderRadius: BorderRadius.circular(10),
                 child: SizedBox(
-                    height: 42,
+                    height: 37,
                     child: Row(children: [
-                      const SizedBox(width: 12),
+                      SizedBox(width: 12),
                       SizedBox(
                           width: 22, child: Icon(icon, color: color, size: 20)),
-                      const SizedBox(width: 10),
+                      SizedBox(width: 10),
                       Expanded(
                           child: Text(text,
                               maxLines: 1,
@@ -369,184 +414,253 @@ class _DashboardState extends State<Dashboard> {
                     ])))));
   }
 
+  void prefs() =>
+      showDialog<void>(context: context, builder: (_) => const SettingsPanel());
   Widget sidebar(double width) => Container(
       width: width,
-      color: const Color(0xfff5f7fc),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 18),
+      color: surface,
+      padding: const EdgeInsets.fromLTRB(12, 20, 12, 12),
       child: Column(children: [
-        const Padding(
-            padding: EdgeInsets.only(left: 8, bottom: 20), child: Brand()),
-        menuItem(
-            Icons.home_outlined,
-            '首页',
-            busy
-                ? null
-                : () => setState(() {
-                      landing = true;
-                      capacity = diskSpace();
-                      selected.clear();
-                    })),
-        menuItem(
-            Icons.radar_rounded,
-            '智能扫描',
-            quick
-                ? () => view(0)
-                : busy
-                    ? null
-                    : () => start(quickRoot, tab: 0),
-            active: quick && page == 0),
-        for (int i = 0; i < titles.length; i++)
+        const Brand(),
+        const SizedBox(height: 16),
+        Expanded(
+            child: ListView(children: [
           menuItem(
-              symbols[i],
-              titles[i],
-              busy && quick && i == 0
+              Icons.space_dashboard_outlined,
+              tr('首页', 'Home'),
+              busy
                   ? null
-                  : () {
-                      if (quick && i == 0) {
-                        start(systemRoot, tab: 0);
-                        return;
-                      }
-                      if (fresh && i != 3) {
-                        if (i == 1) {
-                          choose();
-                        } else {
-                          start(i == 2 ? home : systemRoot, tab: i);
-                        }
-                      } else {
-                        view(i);
-                      }
-                    },
-              active: page == i && !(quick && i == 0)),
-        const Spacer(),
-        const Divider(color: line, height: 20),
-        menuItem(Icons.photo_library_outlined, '照片与视频', busy ? null : media),
-        menuItem(Icons.restore_rounded, '清理记录', busy ? null : journal),
-        menuItem(Icons.storage_rounded, '扫描系统盘',
-            busy ? null : () => start(systemRoot, tab: 0)),
-        menuItem(Icons.person_outline_rounded, '扫描个人目录',
-            busy ? null : () => start(home, tab: 0)),
-        const SizedBox(height: 10),
-        const Text('DiskWisp  1.0.0', style: TextStyle(color: muted, fontSize: 12))
+                  : () => setState(() {
+                        landing = true;
+                        capacity = diskSpace();
+                        selected.clear();
+                      }),
+              active: landing),
+          menuItem(
+              Icons.radar_rounded,
+              tr('智能扫描', 'Smart Scan'),
+              busy
+                  ? null
+                  : () => quick && r.done ? view(0) : start(quickRoot, tab: 0),
+              active: !landing && quick && page == 0),
+          menuItem(Icons.pie_chart_outline, tr('磁盘分析', 'Disk usage'),
+              busy ? null : () => start(systemRoot, tab: 0),
+              active: !landing && !quick && page == 0),
+          menuItem(Icons.folder_open, tr('选择文件夹', 'Scan folder'),
+              busy ? null : choose,
+              active: !landing && page == 1),
+          menuItem(Icons.person_outline, tr('个人目录', 'Home folder'),
+              busy ? null : () => start(home, tab: 0)),
+          const Divider(height: 22),
+          menuItem(Icons.file_copy_outlined, tr('重复文件', 'Duplicates'),
+              busy ? null : () => extra(false)),
+          menuItem(Icons.insert_drive_file_outlined, tr('大文件', 'Large files'),
+              busy ? null : () => start(home, tab: 2),
+              active: !landing && page == 2),
+          menuItem(Icons.photo_library_outlined, tr('照片与视频', 'Photos & video'),
+              busy ? null : media),
+          menuItem(Icons.monitor_heart_outlined, tr('资源监视', 'Performance'),
+              busy ? null : () => view(3),
+              active: !landing && page == 3),
+          const Divider(height: 22),
+          menuItem(Icons.shield_outlined, tr('保护名单', 'Exclusions'),
+              busy ? null : () => extra(true)),
+          menuItem(Icons.restore_rounded, tr('清理记录', 'History'),
+              busy ? null : journal),
+        ])),
+        menuItem(Icons.settings_outlined, tr('设置', 'Settings'), prefs),
       ]));
-
-  Widget welcome() => Row(children: [
-        Expanded(
-            flex: 39,
-            child: Container(
-                decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [Color(0xfffafdff), Color(0xffedf4ff)])),
-                child: Stack(children: [
-                  const Positioned(top: 24, left: 26, child: Brand()),
-                  Center(
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const SizedBox(height: 16),
-                    const SizedBox(
-                        width: 300,
-                        height: 242,
+  Widget welcome() =>
+      ListView(padding: const EdgeInsets.fromLTRB(24, 20, 24, 22), children: [
+        Row(children: [
+          Expanded(
+              child: Text(tr('空间概览', 'Overview'),
+                  style: TextStyle(
+                      fontSize: 23, fontWeight: FontWeight.w700, color: ink))),
+          if (!fresh)
+            TextButton.icon(
+                onPressed: () => view(0),
+                icon: const Icon(Icons.history, size: 18),
+                label: Text(tr('上次结果', 'Last scan'))),
+          if (MediaQuery.sizeOf(context).width < 810)
+            IconButton(
+                onPressed: prefs, icon: const Icon(Icons.settings_outlined))
+        ]),
+        const SizedBox(height: 16),
+        Container(
+            decoration: BoxDecoration(
+                color: surface, borderRadius: BorderRadius.circular(22)),
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              Container(
+                  height: 214,
+                  decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                        Color(0xff121f4e),
+                        Color(0xff253b97),
+                        Color(0xff5b5bd8)
+                      ])),
+                  child: Stack(children: [
+                    Positioned(
+                        right: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: 256,
                         child: CustomPaint(painter: Landscape(centered: true))),
-                    const SizedBox(height: 16),
-                    const Text('给电脑腾点空间',
-                        style: TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1)),
-                    const SizedBox(height: 12),
-                    FutureBuilder(
-                        future: capacity,
-                        builder: (_, snap) {
-                          final s = snap.data;
-                          return Text(
-                              s == null
-                                  ? '系统盘'
-                                  : '已用 ${percent(s.total - s.free, s.total)}   ·   剩余 ${size(s.free)}',
-                              style:
-                                  const TextStyle(fontSize: 14, color: muted));
-                        }),
-                    const SizedBox(height: 36),
-                    FilledButton.icon(
-                        onPressed: () => start(quickRoot),
-                        icon: const Icon(Icons.bolt_rounded, size: 23),
-                        label: const Text('智能扫描',
-                            style: TextStyle(
-                                fontSize: 18, fontWeight: FontWeight.w600)),
-                        style: FilledButton.styleFrom(
-                            minimumSize: const Size(216, 56),
-                            elevation: 5,
-                            shadowColor: teal.withAlpha(88))),
-                    const SizedBox(height: 15),
-                    Text(
-                        Platform.isMacOS
-                            ? '应用缓存  ·  日志  ·  开发工具'
-                            : '临时文件  ·  浏览器缓存  ·  开发工具',
-                        style: const TextStyle(fontSize: 12, color: muted))
-                  ]))
-                ]))),
-        Expanded(
-            flex: 61,
-            child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 34),
-                child: Column(children: [
-                  const Spacer(),
-                  Row(children: [
-                    toolCard(Icons.insert_drive_file_outlined, '大文件查找',
-                        '个人目录中 ≥ 100 MB 的文件', () => start(home, tab: 2)),
-                    toolCard(
-                        Icons.folder_open_rounded, '指定文件夹', '选择目录或外接磁盘', choose)
-                  ]),
-                  const SizedBox(height: 24),
-                  Row(children: [
-                    toolCard(Icons.pie_chart_outline_rounded, '磁盘空间分析',
-                        '查看系统盘占用分布', () => start(systemRoot)),
-                    toolCard(Icons.monitor_heart_outlined, '资源监视',
-                        '实时查看 CPU 和内存', () => view(3))
-                  ]),
-                  const SizedBox(height: 12),
-                  Row(children: [
-                    toolCard(Icons.photo_library_outlined, '照片与视频', '相似照片与大视频',
-                        media),
-                    toolCard(
-                        Icons.restore_rounded, '清理记录', '查看结果与恢复隔离项', journal),
-                  ]),
-                  const Spacer(),
-                  Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                    if (!fresh)
-                      TextButton.icon(
-                          onPressed: () => view(0),
-                          icon: const Icon(Icons.history, size: 17),
-                          label: const Text('上次结果')),
-                    const SizedBox(width: 12),
-                    const Text('DiskWisp  1.0.0',
-                        style: TextStyle(color: muted, fontSize: 12))
-                  ]),
-                  const SizedBox(height: 16)
-                ])))
+                    Positioned(
+                        left: 28,
+                        top: 30,
+                        right: 230,
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              FittedBox(
+                                  child: Text(tr('智能扫描', 'Smart Scan'),
+                                      style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 33))),
+                              const SizedBox(height: 7),
+                              Text(
+                                  tr('查找缓存和日志，确认后再清理。',
+                                      'Find caches and logs. Review before cleaning.'),
+                                  style: const TextStyle(
+                                      fontSize: 14, color: Color(0xffdbe7ff))),
+                              const SizedBox(height: 22),
+                              FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                      backgroundColor: Colors.white,
+                                      foregroundColor: const Color(0xff203987),
+                                      minimumSize: const Size(150, 44)),
+                                  onPressed: busy
+                                      ? null
+                                      : () => start(quickRoot, tab: 0),
+                                  icon: const Icon(Icons.radar, size: 19),
+                                  label: Text(tr('开始扫描', 'Start scan')))
+                            ]))
+                  ])),
+              Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                  child: FutureBuilder(
+                      future: capacity,
+                      builder: (_, snap) {
+                        final s = snap.data;
+                        return Column(children: [
+                          Row(children: [
+                            Icon(Icons.storage_rounded, color: teal, size: 20),
+                            const SizedBox(width: 10),
+                            Text(tr('系统盘', 'System drive'),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600)),
+                            const Spacer(),
+                            if (s != null)
+                              Text(
+                                  tr('剩余 ${size(s.free)} / ${size(s.total)}',
+                                      '${size(s.free)} free of ${size(s.total)}'),
+                                  style: TextStyle(color: muted))
+                          ]),
+                          if (s != null && s.total > 0) ...[
+                            const SizedBox(height: 9),
+                            Row(children: [
+                              Expanded(
+                                  child: LinearProgressIndicator(
+                                      value: 1 - s.free / s.total,
+                                      minHeight: 8,
+                                      borderRadius: BorderRadius.circular(6),
+                                      backgroundColor: line,
+                                      color: teal)),
+                              const SizedBox(width: 12),
+                              Text(percent(s.total - s.free, s.total))
+                            ])
+                          ]
+                        ]);
+                      }))
+            ])),
+        const SizedBox(height: 21),
+        Text(tr('常用工具', 'Quick tools'),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 10),
+        Row(children: [
+          tool(
+              Icons.folder_copy_rounded,
+              0xff3283ec,
+              tr('重复文件', 'Duplicates'),
+              tr('比对内容，保留一份', 'Compare copies and keep one'),
+              () => extra(false)),
+          const SizedBox(width: 14),
+          tool(
+              Icons.photo_library_rounded,
+              0xff885bdd,
+              tr('相似照片', 'Similar photos'),
+              tr('查看相似照片和大视频', 'Review photos and large videos'),
+              media)
+        ]),
+        const SizedBox(height: 12),
+        Row(children: [
+          tool(
+              Icons.pie_chart_rounded,
+              0xffed8736,
+              tr('磁盘空间分析', 'Disk usage'),
+              tr('逐层查看空间占用', 'Explore folders by size'),
+              () => start(systemRoot)),
+          const SizedBox(width: 14),
+          tool(Icons.speed_rounded, 0xff109d90, tr('性能监控', 'System activity'),
+              tr('查看 CPU 和内存排行', 'Inspect CPU and memory'), () => view(3))
+        ]),
+        if (MediaQuery.sizeOf(context).width < 810)
+          Wrap(children: [
+            TextButton(onPressed: journal, child: Text(tr('清理记录', 'History'))),
+            TextButton(
+                onPressed: () => extra(true),
+                child: Text(tr('保护名单', 'Exclusions'))),
+            TextButton(
+                onPressed: choose, child: Text(tr('选择文件夹', 'Scan folder')))
+          ])
       ]);
-
-  Widget toolCard(
-          IconData icon, String title, String hint, VoidCallback action) =>
+  Widget tool(IconData icon, int rgb, String name, String hint,
+          VoidCallback action) =>
       Expanded(
-          child: InkWell(
-              borderRadius: BorderRadius.circular(18),
-              hoverColor: const Color(0xfff5f8ff),
-              onTap: action,
-              child: SizedBox(
-                  height: 144,
-                  child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(icon, size: 38, color: teal),
-                        const SizedBox(height: 12),
-                        Text(title,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w600, fontSize: 19)),
-                        const SizedBox(height: 7),
-                        Text(hint,
-                            style: const TextStyle(color: muted, fontSize: 13))
-                      ]))));
-
+          child: Material(
+              color: surface,
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                  onTap: busy ? null : action,
+                  child: Padding(
+                      padding: const EdgeInsets.all(15),
+                      child: Row(children: [
+                        Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(13),
+                                gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Color.lerp(
+                                          Color(rgb), Colors.white, .35)!,
+                                      Color(rgb)
+                                    ])),
+                            child: Icon(icon, color: Colors.white, size: 26)),
+                        const SizedBox(width: 13),
+                        Expanded(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                              Text(name,
+                                  style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600)),
+                              Text(hint,
+                                  style: TextStyle(color: muted, fontSize: 12))
+                            ])),
+                        Icon(Icons.chevron_right, color: muted, size: 18)
+                      ])))));
   void showIssues() => showDialog<void>(
       context: context,
       barrierColor: const Color(0x50142642),
@@ -554,16 +668,16 @@ class _DashboardState extends State<Dashboard> {
 
   List<String> get quickLabels => [
         if (Platform.isMacOS) ...[
-          '应用缓存',
-          '诊断日志',
-          '独立缓存'
+          tr('应用缓存', 'App caches'),
+          tr('诊断日志', 'Logs'),
+          tr('独立缓存', 'Other caches')
         ] else ...[
-          '临时文件',
-          '崩溃记录',
+          tr('临时文件', 'Temporary files'),
+          tr('崩溃记录', 'Crash reports'),
           'Chrome',
           'Edge'
         ],
-        '开发工具'
+        tr('开发工具', 'Developer tools')
       ];
   int category(Item e) {
     final i = quickFolders.indexWhere((path) => p.isWithin(path, e.path));
@@ -574,7 +688,7 @@ class _DashboardState extends State<Dashboard> {
   }
 
   String itemName(Item e) => quick && category(e) >= quickFolders.length
-      ? e.rule.title
+      ? local(e.rule.title)
       : p.basename(e.path);
   Widget quickChart() {
     final amounts = List.filled(quickLabels.length, 0);
@@ -587,13 +701,15 @@ class _DashboardState extends State<Dashboard> {
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
         decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
-            gradient: const LinearGradient(
-                colors: [Color(0xffedf4ff), Color(0xffdfebff)])),
+            gradient: LinearGradient(
+                colors: dark
+                    ? [soft, accentBg]
+                    : [Color(0xffedf4ff), Color(0xffdfebff)])),
         child: Row(children: [
           SizedBox.square(
               dimension: 84,
               child: Stack(alignment: Alignment.center, children: [
-                const Icon(Icons.bolt_rounded, color: teal, size: 36),
+                Icon(Icons.bolt_rounded, color: teal, size: 36),
                 for (int i = amounts.length - 1; i >= 0; i--)
                   SizedBox.expand(
                       child: CircularProgressIndicator(
@@ -606,20 +722,22 @@ class _DashboardState extends State<Dashboard> {
                           backgroundColor:
                               i == amounts.length - 1 ? line : null))
               ])),
-          const SizedBox(width: 26),
+          SizedBox(width: 26),
           Expanded(
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                 Text(
-                    '${r.directories} 个目录  ·  ${(r.elapsedMs / 1000).toStringAsFixed(1)} 秒',
-                    style: const TextStyle(color: muted, fontSize: 13)),
+                    tr('${r.directories} 个目录  ·  ${(r.elapsedMs / 1000).toStringAsFixed(1)} 秒',
+                        '${r.directories} folders  ·  ${(r.elapsedMs / 1000).toStringAsFixed(1)} s'),
+                    style: TextStyle(color: muted, fontSize: 13)),
                 FittedBox(
-                    child: Text('已分析 ${size(r.bytes)}',
-                        style: const TextStyle(
+                    child: Text(
+                        tr('已分析 ${size(r.bytes)}', 'Analyzed ${size(r.bytes)}'),
+                        style: TextStyle(
                             fontSize: 30, fontWeight: FontWeight.w800)))
               ])),
-          const SizedBox(width: 12),
+          SizedBox(width: 12),
           SizedBox(
               width: 228,
               child: Column(children: [
@@ -628,29 +746,47 @@ class _DashboardState extends State<Dashboard> {
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Row(children: [
                         Icon(Icons.circle, color: palette[i], size: 10),
-                        const SizedBox(width: 8),
-                        Text(labels[i], style: const TextStyle(fontSize: 13)),
+                        SizedBox(width: 8),
+                        Text(labels[i], style: TextStyle(fontSize: 13)),
                         const Spacer(),
                         Text(size(amounts[i]),
-                            style:
-                                const TextStyle(fontWeight: FontWeight.w700)),
+                            style: TextStyle(fontWeight: FontWeight.w700)),
                         SizedBox(
                             width: 64,
                             child: Text(percent(amounts[i], r.bytes),
                                 textAlign: TextAlign.right,
-                                style: const TextStyle(
-                                    color: muted, fontSize: 12)))
+                                style: TextStyle(color: muted, fontSize: 12)))
                       ]))
               ]))
         ]));
   }
 
-  bool showReport = true;
+  bool onlySelected = false;
+  void extra(bool protect) {
+    showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => ToolsPanel(protect, (moved) {
+              if (!mounted) return;
+              setState(() {
+                selected.removeWhere((e) => restriction(e) != null);
+                history.clear();
+                capacity = diskSpace();
+                if (r.done && moved) {
+                  r.failure = tr('文件或保护规则已变化，请重新扫描',
+                      'Files or exclusions changed, Rescan');
+                  selected.clear();
+                }
+              });
+            }));
+  }
+
+  bool showReport = false;
   int? focusGroup;
   void openList([int? group]) => setState(() {
         focusGroup = group;
         showReport = false;
-        selected.clear();
+        onlySelected = false;
         search.clear();
         folded.clear();
       });
@@ -663,24 +799,25 @@ class _DashboardState extends State<Dashboard> {
     ];
     return ListView(children: [
       quickChart(),
-      const SizedBox(height: 18),
+      SizedBox(height: 18),
       Row(children: [
-        const Icon(Icons.lightbulb_outline_rounded, color: teal, size: 20),
-        const SizedBox(width: 8),
+        Icon(Icons.lightbulb_outline_rounded, color: teal, size: 20),
+        SizedBox(width: 8),
         Expanded(
             child: Text(
                 ready
-                    ? '可选清理 ${size(bytesOf(available))}    ·    受保护 ${size(r.bytes - bytesOf(available))}'
+                    ? tr(
+                        '可选清理 ${size(bytesOf(available))}    ·    受保护 ${size(r.bytes - bytesOf(available))}',
+                        'Eligible ${size(bytesOf(available))}    ·    Protected ${size(r.bytes - bytesOf(available))}')
                     : r.failure.isNotEmpty
-                        ? '结果已失效，请重新扫描'
-                        : '正在检查各类占用',
-                style: const TextStyle(
-                    fontSize: 17, fontWeight: FontWeight.w600))),
+                        ? tr('结果已失效，请重新扫描', 'Results outdated, Rescan')
+                        : tr('正在检查各类占用', 'Checking storage'),
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
         FilledButton(
             onPressed: ready ? () => openList() : null,
-            child: const Text('全部项目'))
+            child: Text(tr('全部项目', 'All items')))
       ]),
-      const SizedBox(height: 8),
+      SizedBox(height: 8),
       for (int i = 0; i < parts.length; i++)
         if (parts[i].isNotEmpty)
           ListTile(
@@ -691,32 +828,37 @@ class _DashboardState extends State<Dashboard> {
                       : Icons.cleaning_services_outlined,
                   color: palette[i]),
               title: Text('${labels[i]}   ${size(bytesOf(parts[i]))}',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w600, fontSize: 14)),
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
               subtitle: Text(
                   !parts[i].any((e) => restriction(e) == null)
-                      ? '受保护 · 仅统计占用'
-                      : '可勾选 ${size(bytesOf(parts[i].where((e) => restriction(e) == null)))}，请先退出相关应用',
-                  style: const TextStyle(fontSize: 12, color: muted)),
+                      ? tr('受保护 · 仅统计占用', 'Protected · Analysis only')
+                      : tr(
+                          '可勾选 ${size(bytesOf(parts[i].where((e) => restriction(e) == null)))}，请先退出相关应用',
+                          'Eligible ${size(bytesOf(parts[i].where((e) => restriction(e) == null)))}, Quit related apps first'),
+                  style: TextStyle(fontSize: 12, color: muted)),
               trailing: TextButton(
                   onPressed: ready ? () => openList(i) : null,
-                  child: const Text('查看详情'))),
+                  child: Text(tr('查看详情', 'Details')))),
       if (ready && r.large.isNotEmpty)
         ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-            leading: const Icon(Icons.insert_drive_file_outlined, color: teal),
-            title: Text('其中有 ${r.large.length} 个大文件',
-                style:
-                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-            subtitle: const Text('当前范围内 ≥ 100 MB，最多展示 100 个',
+            leading: Icon(Icons.insert_drive_file_outlined, color: teal),
+            title: Text(
+                tr('其中有 ${r.large.length} 个大文件',
+                    'Found ${r.large.length} large files'),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+            subtitle: Text(
+                tr('当前范围内 ≥ 100 MB，最多展示 100 个',
+                    'In scope ≥ 100 MB, up to 100 items'),
                 style: TextStyle(fontSize: 12, color: muted)),
             trailing: TextButton(
-                onPressed: () => view(2), child: const Text('查看详情'))),
+                onPressed: () => view(2), child: Text(tr('查看详情', 'Details')))),
       if (r.errors > 0)
         TextButton.icon(
             onPressed: showIssues,
-            icon: const Icon(Icons.info_outline, size: 17),
-            label: Text('${r.errors} 项读取失败，统计可能不完整'))
+            icon: Icon(Icons.info_outline, size: 17),
+            label: Text(tr('${r.errors} 项读取失败，统计可能不完整',
+                '${r.errors} unreadable, totals may be incomplete')))
     ]);
   }
 
@@ -724,6 +866,8 @@ class _DashboardState extends State<Dashboard> {
   Widget smartTable(List<Item> rows, String query) {
     final eligible =
         ready ? rows.where((e) => restriction(e) == null).toSet() : <Item>{};
+    final bulk = eligible.where(bulkEligible).toSet();
+    final hidden = selected.difference(rows.toSet()).length;
     bool? status(Set<Item> group) {
       final count = group.where(selected.contains).length;
       return count == 0
@@ -754,7 +898,7 @@ class _DashboardState extends State<Dashboard> {
     final entries = <(int, Item?)>[];
     for (int i = 0; i < groups.length; i++) {
       if (focusGroup != null && focusGroup != i) continue;
-      if (groups[i].isEmpty && query.isNotEmpty) continue;
+      if (groups[i].isEmpty) continue;
       entries.add((i, null));
       if (!folded.contains(i)) entries.addAll(groups[i].map((e) => (i, e)));
     }
@@ -763,73 +907,122 @@ class _DashboardState extends State<Dashboard> {
               width: 72,
               child: Text(percent(bytes, r.bytes),
                   textAlign: TextAlign.end,
-                  style: const TextStyle(color: muted, fontSize: 12))),
+                  style: TextStyle(color: muted, fontSize: 12))),
           SizedBox(
               width: 100,
               child: Text(size(bytes),
                   textAlign: TextAlign.end,
-                  style: const TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.w600))),
-          const SizedBox(width: 20)
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+          SizedBox(width: 20)
         ]);
+    final candidates =
+        bytesOf(r.groups.values.where((item) => restriction(item) == null));
     return Column(children: [
+      Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+              color: surface, borderRadius: BorderRadius.circular(16)),
+          child: Column(children: [
+            Row(children: [
+              Expanded(
+                  child: Text(
+                      tr('可选清理 ${size(candidates)}',
+                          'Eligible ${size(candidates)}'),
+                      style: TextStyle(
+                          color: teal,
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold))),
+              Text(tr('受保护 ${size(r.bytes - candidates)}',
+                  'Protected ${size(r.bytes - candidates)}'))
+            ]),
+            const SizedBox(height: 8),
+            ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: Row(children: [
+                  for (var i = 0; i < quickLabels.length; i++)
+                    if (r.groups.values
+                        .any((e) => category(e) == i && e.bytes > 0))
+                      Expanded(
+                          flex: bytesOf(
+                              r.groups.values.where((e) => category(e) == i)),
+                          child: Container(height: 8, color: palette[i]))
+                ]))
+          ])),
       Row(children: [
         TextButton.icon(
             onPressed: () {
               setState(() {
+                onlySelected = false;
                 showReport = true;
                 focusGroup = null;
-                selected.clear();
                 search.clear();
               });
             },
-            icon: const Icon(Icons.arrow_back, size: 16),
-            label: const Text('扫描建议')),
-        const SizedBox(width: 12),
-        Text(focusGroup == null ? '全部项目' : quickLabels[focusGroup!],
-            style: const TextStyle(fontWeight: FontWeight.w600))
+            icon: Icon(Icons.arrow_back, size: 16),
+            label: Text(tr('扫描建议', 'Summary'))),
+        SizedBox(width: 12),
+        Text(
+            focusGroup == null
+                ? tr('全部项目', 'All items')
+                : quickLabels[focusGroup!],
+            style: TextStyle(fontWeight: FontWeight.w600))
       ]),
       Row(children: [
-        check(eligible),
+        check(bulk),
         TextButton(
-            onPressed: eligible.isEmpty ? null : () => toggle(eligible),
-            child: Text(
-                '${status(eligible) == true ? "取消全选" : query.isEmpty ? "全选" : "全选匹配项"} (${eligible.length})')),
+            onPressed: bulk.isEmpty ? null : () => toggle(bulk),
+            child: Text(tr(
+                '${status(bulk) == true ? "取消全选" : query.isEmpty ? "全选常规项" : "全选匹配常规项"} (${bulk.length})',
+                '${status(bulk) == true ? "Deselect all" : query.isEmpty ? "Select standard" : "Select matches"} (${bulk.length})'))),
+        FilterChip(
+            selected: onlySelected,
+            label: Text(hidden > 0
+                ? tr('仅已选 · 隐藏 $hidden', 'Selected · Hidden $hidden')
+                : tr('仅已选', 'Selected')),
+            onSelected: (v) => setState(() {
+                  onlySelected = v;
+                  folded.clear();
+                  if (v) {
+                    search.clear();
+                    focusGroup = null;
+                  }
+                })),
         const Spacer(),
         SizedBox(
-            width: 200,
+            width: 180,
             height: 34,
             child: TextField(
                 controller: search,
                 onChanged: (_) => setState(() {
-                      selected.clear();
                       folded.clear();
                     }),
-                style: const TextStyle(fontSize: 13),
+                style: TextStyle(fontSize: 13),
                 decoration: InputDecoration(
-                    hintText: '搜索名称或路径',
-                    prefixIcon: const Icon(Icons.search, size: 18),
+                    hintText: tr('搜索名称或路径', 'Search name or path'),
+                    prefixIcon: Icon(Icons.search, size: 18),
                     contentPadding: EdgeInsets.zero,
                     filled: true,
-                    fillColor: const Color(0xfff3f6fb),
+                    fillColor: soft,
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
                         borderSide: BorderSide.none))))
       ]),
-      const SizedBox(height: 6),
+      SizedBox(height: 6),
       Container(
           height: 32,
-          color: const Color(0xfff4f6fa),
-          child: const Row(children: [
+          color: soft,
+          child: Row(children: [
             SizedBox(width: 16),
-            Expanded(child: Text('项目')),
-            Text('占比'),
-            SizedBox(width: 100, child: Text('占用空间', textAlign: TextAlign.end)),
+            Expanded(child: Text(tr('项目', 'Item'))),
+            Text(tr('占比', 'Share')),
+            SizedBox(
+                width: 100,
+                child: Text(tr('占用空间', 'Size'), textAlign: TextAlign.end)),
             SizedBox(width: 20)
           ])),
       Expanded(
           child: entries.isEmpty
-              ? const Center(child: Text('没有匹配的项目'))
+              ? Center(child: Text(tr('没有匹配的项目', 'No matching items')))
               : ListView.builder(
                   controller: scroll,
                   itemCount: entries.length,
@@ -843,36 +1036,37 @@ class _DashboardState extends State<Dashboard> {
                                 if (!folded.add(i)) folded.remove(i);
                               }),
                           child: Row(children: [
-                            check(list.where(eligible.contains).toSet()),
+                            check(list.where(bulk.contains).toSet()),
                             Icon(
                                 folded.contains(i)
                                     ? Icons.chevron_right
                                     : Icons.expand_more,
                                 size: 18),
-                            const SizedBox(width: 6),
+                            SizedBox(width: 6),
                             Icon(Icons.circle, size: 9, color: palette[i]),
-                            const SizedBox(width: 9),
+                            SizedBox(width: 9),
                             Expanded(
                                 child: Text(
-                                    '${quickLabels[i]}  ·  ${list.length}${!list.any(eligible.contains) ? "   受保护" : ""}',
-                                    style: const TextStyle(
+                                    tr('${quickLabels[i]}  ·  ${list.length}${!list.any(eligible.contains) ? "   受保护" : ""}',
+                                        '${quickLabels[i]}  ·  ${list.length}${!list.any(eligible.contains) ? "   Protected" : ""}'),
+                                    style: TextStyle(
                                         fontWeight: FontWeight.w600))),
                             values(bytesOf(list))
                           ]));
                     }
                     return Material(
-                        color: selected.contains(e)
-                            ? const Color(0xffedf4ff)
-                            : Colors.white,
+                        color: selected.contains(e) ? accentBg : surface,
                         child: InkWell(
                             onTap: () => detail(e),
                             child: Row(children: [
-                              const SizedBox(width: 22),
+                              SizedBox(width: 22),
                               eligible.contains(e)
                                   ? check({e})
                                   : Tooltip(
-                                      message: restriction(e) ?? '扫描中',
-                                      child: const SizedBox(
+                                      message: restriction(e) != null
+                                          ? local(restriction(e)!)
+                                          : tr('扫描中', 'Scanning'),
+                                      child: SizedBox(
                                           width: 40,
                                           child: Icon(Icons.lock_outline,
                                               size: 15, color: muted))),
@@ -887,20 +1081,21 @@ class _DashboardState extends State<Dashboard> {
                                       color: e.folder
                                           ? const Color(0xff70a8ef)
                                           : muted)),
-                              const SizedBox(width: 10),
+                              SizedBox(width: 10),
                               Expanded(
                                   child: Tooltip(
                                       message: e.path,
-                                      child: Text(itemName(e),
+                                      child: Text(
+                                          tr('${eligible.contains(e) && !bulkEligible(e) ? "单选 · " : ""}${itemName(e)}',
+                                              '${eligible.contains(e) && !bulkEligible(e) ? "Manual · " : ""}${itemName(e)}'),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style:
-                                              const TextStyle(fontSize: 13)))),
+                                          style: TextStyle(fontSize: 13)))),
                               values(e.bytes)
                             ])));
                   })),
-      const Divider(height: 1, color: line),
-      const SizedBox(height: 10),
+      Divider(height: 1, color: line),
+      SizedBox(height: 10),
       selectionBar()
     ]);
   }
@@ -916,14 +1111,18 @@ class _DashboardState extends State<Dashboard> {
         .where((item) =>
             (filter == null || item.rule.group == filter) &&
             (item.path.toLowerCase().contains(query) ||
-                item.rule.title.toLowerCase().contains(query)))
+                local(item.rule.title).toLowerCase().contains(query)))
         .toList()
       ..sort((a, b) => b.bytes.compareTo(a.bytes));
     if (quick && page == 0) {
-      if (showReport || !ready) return recommendations(rows);
+      if (showReport || !ready) {
+        return recommendations(r.groups.values.toList());
+      }
       return smartTable(
           rows
-              .where((e) => focusGroup == null || category(e) == focusGroup)
+              .where((e) =>
+                  (!onlySelected || selected.contains(e)) &&
+                  (focusGroup == null || category(e) == focusGroup))
               .toList(),
           query);
     }
@@ -938,30 +1137,32 @@ class _DashboardState extends State<Dashboard> {
                 Expanded(
                     child: Text(
                         page == 2
-                            ? '≥ 100 MB · 最大 100 项'
+                            ? tr('≥ 100 MB · 最大 100 项',
+                                '≥ 100 MB · Top 100 items')
                             : page == 1
-                                ? '当前层级'
-                                : '空间排行',
-                        style: const TextStyle(
+                                ? tr('当前层级', 'This folder')
+                                : tr('空间排行', 'Largest first'),
+                        style: TextStyle(
                             fontSize: 17, fontWeight: FontWeight.bold))),
                 if (filter != null)
                   InputChip(
-                      label: Text(filter!.label), onDeleted: () => view(0)),
-                const SizedBox(width: 12),
+                      label: Text(local(filter!.label)),
+                      onDeleted: () => view(0)),
+                SizedBox(width: 12),
                 SizedBox(
                     width: 190,
                     height: 36,
                     child: TextField(
                         controller: search,
                         onChanged: (_) => setState(selected.clear),
-                        style: const TextStyle(fontSize: 13),
+                        style: TextStyle(fontSize: 13),
                         decoration: InputDecoration(
                             isDense: true,
-                            hintText: '搜索名称或路径',
-                            prefixIcon: const Icon(Icons.search, size: 18),
+                            hintText: tr('搜索名称或路径', 'Search name or path'),
+                            prefixIcon: Icon(Icons.search, size: 18),
                             contentPadding: EdgeInsets.zero,
                             filled: true,
-                            fillColor: const Color(0xfff4f7f9),
+                            fillColor: soft,
                             border: OutlineInputBorder(
                                 borderSide: BorderSide.none,
                                 borderRadius: BorderRadius.circular(10)))))
@@ -971,8 +1172,11 @@ class _DashboardState extends State<Dashboard> {
             child: Center(
                 child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text(busy ? '正在统计文件…' : '当前范围没有匹配项',
-                        style: const TextStyle(color: muted))))),
+                    child: Text(
+                        busy
+                            ? tr('正在统计文件…', 'Counting files…')
+                            : tr('当前范围没有匹配项', 'No matches'),
+                        style: TextStyle(color: muted))))),
       SliverList.builder(
           itemCount: rows.length,
           itemBuilder: (_, i) {
@@ -985,9 +1189,7 @@ class _DashboardState extends State<Dashboard> {
             return Padding(
                 padding: EdgeInsets.zero,
                 child: Material(
-                    color: selected.contains(e)
-                        ? const Color(0xfff1f6ff)
-                        : Colors.white,
+                    color: selected.contains(e) ? soft : surface,
                     borderRadius: BorderRadius.circular(12),
                     child: InkWell(
                         borderRadius: BorderRadius.circular(12),
@@ -1012,7 +1214,7 @@ class _DashboardState extends State<Dashboard> {
                                               : Icons.description_outlined,
                                           size: 21,
                                           color: color))),
-                              const SizedBox(width: 12),
+                              SizedBox(width: 12),
                               Expanded(
                                   child: Column(
                                       crossAxisAlignment:
@@ -1023,23 +1225,25 @@ class _DashboardState extends State<Dashboard> {
                                                 page == 0 &&
                                                 e.rule != unknown &&
                                                 e.rule.title != name
-                                            ? '${e.rule.title} · $name'
+                                            ? '${local(e.rule.title)} · $name'
                                             : name,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             fontWeight: FontWeight.w600)),
                                     Text(
                                         quick && category(e) >= 0
-                                            ? '${quickLabels[category(e)]}  ·  ${e.files} 个文件'
+                                            ? tr(
+                                                '${quickLabels[category(e)]}  ·  ${e.files} 个文件',
+                                                '${quickLabels[category(e)]}  ·  ${e.files} files')
                                             : canonical(e.path)
                                                 .replaceFirst(home, '~'),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             color: muted, fontSize: 12))
                                   ])),
-                              const SizedBox(width: 10),
+                              SizedBox(width: 10),
                               Container(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 9, vertical: 4),
@@ -1047,7 +1251,7 @@ class _DashboardState extends State<Dashboard> {
                                       color:
                                           riskColor(e.rule.risk).withAlpha(16),
                                       borderRadius: BorderRadius.circular(7)),
-                                  child: Text(e.rule.risk.label,
+                                  child: Text(local(e.rule.risk.label),
                                       style: TextStyle(
                                           fontSize: 12,
                                           color: riskColor(e.rule.risk)))),
@@ -1055,7 +1259,7 @@ class _DashboardState extends State<Dashboard> {
                                   width: 70,
                                   child: Text(percent(e.bytes, r.bytes),
                                       textAlign: TextAlign.right,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                           color: muted, fontSize: 12))),
                               SizedBox(
                                   width: 100,
@@ -1064,9 +1268,9 @@ class _DashboardState extends State<Dashboard> {
                                           CrossAxisAlignment.end,
                                       children: [
                                         Text(size(e.bytes),
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                                 fontWeight: FontWeight.bold)),
-                                        const SizedBox(height: 5),
+                                        SizedBox(height: 5),
                                         SizedBox(
                                             width: 75,
                                             child: LinearProgressIndicator(
@@ -1077,9 +1281,8 @@ class _DashboardState extends State<Dashboard> {
                                                 color: color,
                                                 minHeight: 3))
                                       ])),
-                              const SizedBox(width: 10),
-                              const Icon(Icons.chevron_right,
-                                  color: muted, size: 18)
+                              SizedBox(width: 10),
+                              Icon(Icons.chevron_right, color: muted, size: 18)
                             ])))));
           })
     ]);
@@ -1089,25 +1292,26 @@ class _DashboardState extends State<Dashboard> {
   Widget selectionBar() => Container(
       padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
       decoration: BoxDecoration(
-          color: const Color(0xffedf3ff),
-          borderRadius: BorderRadius.circular(16)),
+          color: accentBg, borderRadius: BorderRadius.circular(16)),
       child: Row(children: [
         Text(
-            '已选 ${selected.length} 项  ·  ${size(bytesOf(selected))}   /   已分析 ${size(r.bytes)}',
-            style: const TextStyle(fontWeight: FontWeight.w700, color: teal)),
+            tr('已选 ${selected.length} 项  ·  ${size(bytesOf(selected))}   /   已分析 ${size(r.bytes)}',
+                'Selected ${selected.length} items  ·  ${size(bytesOf(selected))}   /   Analyzed ${size(r.bytes)}'),
+            style: TextStyle(fontWeight: FontWeight.w700, color: teal)),
         const Spacer(),
         TextButton(
             onPressed: selected.isEmpty ? null : () => setState(selected.clear),
-            child: const Text('取消选择')),
+            child: Text(tr('取消选择', 'Clear'))),
         FilledButton.icon(
             onPressed:
                 selected.isEmpty ? null : () => review(selected.toList()),
-            icon: const Icon(Icons.cleaning_services_outlined, size: 17),
-            label: const Text('清理预览'))
+            icon: Icon(Icons.cleaning_services_outlined, size: 17),
+            label: Text(tr('清理预览', 'Review')))
       ]));
 
   Future<void> media() async {
-    final root = await getDirectoryPath(confirmButtonText: '分析照片与视频');
+    final root =
+        await getDirectoryPath(confirmButtonText: tr('分析照片与视频', 'Scan media'));
     if (mounted && root != null) {
       await showDialog<void>(
           context: context, builder: (_) => MediaPanel(root));
@@ -1117,7 +1321,8 @@ class _DashboardState extends State<Dashboard> {
   Future<void> journal() async {
     var changed = false, working = false;
     var list = Isolate.run(records);
-    String message = '隔离仍占用磁盘空间。恢复时不会覆盖已有文件。';
+    String message = tr('隔离仍占用磁盘空间。恢复时不会覆盖已有文件。',
+        'Quarantined files still use disk space. Restoring never overwrites files. ');
     await showDialog<void>(
         context: context,
         barrierDismissible: false,
@@ -1125,37 +1330,39 @@ class _DashboardState extends State<Dashboard> {
             builder: (ctx, update) => PopScope(
                 canPop: !working,
                 child: AlertDialog(
-                    title: const Text('清理记录'),
+                    title: Text(tr('清理记录', 'History')),
                     content: SizedBox(
                         width: 650,
                         height: 400,
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(message,
-                                  style: const TextStyle(color: teal)),
-                              const SizedBox(height: 12),
+                              Text(local(message),
+                                  style: TextStyle(color: teal)),
+                              SizedBox(height: 12),
                               Expanded(
                                   child: FutureBuilder(
                                       future: list,
                                       builder: (_, snap) {
                                         if (snap.hasError) {
-                                          return Text(explain(snap.error!));
+                                          return Text(
+                                              local(explain(snap.error!)));
                                         }
                                         if (!snap.hasData) {
-                                          return const Center(
+                                          return Center(
                                               child:
                                                   CircularProgressIndicator());
                                         }
                                         final rows = snap.data!;
                                         if (rows.isEmpty) {
-                                          return const Center(
-                                              child: Text('暂无清理记录'));
+                                          return Center(
+                                              child: Text(tr('暂无清理记录',
+                                                  'No activity yet')));
                                         }
                                         return ListView.separated(
                                             itemCount: rows.length,
                                             separatorBuilder: (_, i) =>
-                                                const Divider(color: line),
+                                                Divider(color: line),
                                             itemBuilder: (_, i) {
                                               final e = rows[i];
                                               return ListTile(
@@ -1168,14 +1375,14 @@ class _DashboardState extends State<Dashboard> {
                                                           : Icons.history,
                                                       color: teal),
                                                   title: Text(
-                                                      '${e.date}   ·   ${size(e.bytes)}   ·   ${e.state}',
-                                                      style: const TextStyle(
+                                                      '${e.date}   ·   ${size(e.bytes)}   ·   ${local(e.state)}',
+                                                      style: TextStyle(
                                                           fontSize: 14,
                                                           fontWeight:
                                                               FontWeight.w600)),
                                                   subtitle: SelectableText(
                                                       e.path,
-                                                      style: const TextStyle(
+                                                      style: TextStyle(
                                                           fontSize: 12,
                                                           color: muted)),
                                                   trailing: !e.recoverable
@@ -1192,8 +1399,9 @@ class _DashboardState extends State<Dashboard> {
                                                                         e);
                                                                     changed =
                                                                         true;
-                                                                    message =
-                                                                        '已恢复到原位置';
+                                                                    message = tr(
+                                                                        '已恢复到原位置',
+                                                                        'Restored to original location');
                                                                     list = Isolate
                                                                         .run(
                                                                             records);
@@ -1209,15 +1417,15 @@ class _DashboardState extends State<Dashboard> {
                                                                             false);
                                                                   }
                                                                 },
-                                                          child: const Text(
-                                                              '恢复')));
+                                                          child: Text(tr('恢复',
+                                                              'Restore'))));
                                             });
                                       }))
                             ])),
                     actions: [
                       TextButton(
                           onPressed: working ? null : () => Navigator.pop(ctx),
-                          child: const Text('完成'))
+                          child: Text(tr('完成', 'Done')))
                     ]))));
     if (changed && mounted) {
       history.clear();
@@ -1255,7 +1463,7 @@ class _DashboardState extends State<Dashboard> {
                     await clean(e, permanent);
                     moved.add(e);
                   } catch (error) {
-                    failures.add('${e.path}\n${explain(error)}');
+                    failures.add('${e.path}\n${local(explain(error))}');
                   }
                 });
                 if (ctx.mounted) {
@@ -1269,14 +1477,18 @@ class _DashboardState extends State<Dashboard> {
               return PopScope(
                   canPop: !running,
                   child: AlertDialog(
-                      backgroundColor: Colors.white,
+                      backgroundColor: surface,
                       title: Text(finished
                           ? (permanent
-                              ? '已永久删除 ${moved.length} 项'
-                              : '已移入$destination ${moved.length} 项')
+                              ? tr('已永久删除 ${moved.length} 项',
+                                  'Permanently deleted ${moved.length} items')
+                              : tr('已移入${local(destination)} ${moved.length} 项',
+                                  'Moved to ${local(destination)} ${moved.length} items'))
                           : running
-                              ? '正在核验并${permanent ? "删除" : "移入$destination"}  $index / ${items.length}'
-                              : '确认清理范围'),
+                              ? tr(
+                                  '正在核验并${permanent ? "删除" : "移入${local(destination)}"}  $index / ${items.length}',
+                                  'Checking and ${permanent ? "deleting" : "Moving to ${local(destination)}"}  $index / ${items.length}')
+                              : tr('确认清理范围', 'Review selection')),
                       content: SizedBox(
                           width: 510,
                           child: Column(
@@ -1285,12 +1497,16 @@ class _DashboardState extends State<Dashboard> {
                               children: [
                                 Text(
                                     finished
-                                        ? '${size(bytesOf(moved))}   ·   ${failures.length} 项未完成 · ${items.length - index} 项未执行'
-                                        : '${items.length} 项   ·   ${items.fold<int>(0, (sum, e) => sum + e.files)} 个文件   ·   ${size(bytesOf(items))}',
-                                    style: const TextStyle(
+                                        ? tr(
+                                            '${size(bytesOf(moved))}   ·   ${failures.length} 项未完成 · ${items.length - index} 项未执行',
+                                            '${size(bytesOf(moved))}   ·   ${failures.length} failed · ${items.length - index} not run')
+                                        : tr(
+                                            '${items.length} 项   ·   ${items.fold<int>(0, (sum, e) => sum + e.files)} 个文件   ·   ${size(bytesOf(items))}',
+                                            '${items.length} items   ·   ${items.fold<int>(0, (sum, e) => sum + e.files)} files   ·   ${size(bytesOf(items))}'),
+                                    style: TextStyle(
                                         fontWeight: FontWeight.w700,
                                         color: teal)),
-                                const SizedBox(height: 12),
+                                SizedBox(height: 12),
                                 if (running) const LinearProgressIndicator(),
                                 Flexible(
                                     child:
@@ -1300,40 +1516,48 @@ class _DashboardState extends State<Dashboard> {
                                       ListTile(
                                           contentPadding: EdgeInsets.zero,
                                           title: SelectableText(e.path,
-                                              style: const TextStyle(
-                                                  fontSize: 13)),
-                                          subtitle: Text(
-                                              '${size(e.bytes)} · ${e.folder ? "整个目录" : "文件"} · ${e.rule.note}')),
+                                              style: TextStyle(fontSize: 13)),
+                                          subtitle: Text(tr(
+                                              '${size(e.bytes)} · ${e.folder ? "整个目录" : "文件"} · ${local(e.rule.note)}',
+                                              '${size(e.bytes)} · ${e.folder ? "Whole folder" : "File"} · ${local(e.rule.note)}'))),
                                   for (final message in failures)
-                                    SelectableText(message,
-                                        style: const TextStyle(
+                                    SelectableText(local(message),
+                                        style: TextStyle(
                                             color: Colors.deepOrange,
                                             fontSize: 13)),
                                 ])),
-                                const SizedBox(height: 12),
+                                SizedBox(height: 12),
                                 if (!finished && !running) ...[
-                                  const Text(
-                                      '请先退出相关应用。选中的目录将连同内容一起清理，离线缓存可能需要重新下载。',
+                                  Text(
+                                      tr('请先退出相关应用。选中的目录将连同内容一起清理，离线缓存可能需要重新下载。',
+                                          'Quit related apps first. Selected folders include all contents, Offline caches may need downloading again. '),
                                       style:
                                           TextStyle(fontSize: 13, height: 1.6)),
-                                  const SizedBox(height: 10),
-                                  const Text('永久删除会跳过回收流程，无法撤销。',
+                                  SizedBox(height: 10),
+                                  Text(
+                                      tr('永久删除会跳过回收流程，无法撤销。',
+                                          'Permanent deletion bypasses recovery, This cannot be undone. '),
                                       style: TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w600,
                                           color: Color(0xffba3030))),
-                                  Text('移入$destination可恢复，但仍占磁盘空间。',
-                                      style: const TextStyle(
+                                  Text(
+                                      tr('移入${local(destination)}可恢复，但仍占磁盘空间。',
+                                          'Moving to ${local(destination)} allows recovery, but still uses space. '),
+                                      style: TextStyle(
                                           fontSize: 13, color: muted)),
                                 ],
                                 if (finished)
                                   Text(
                                       permanent
                                           ? (failures.isEmpty
-                                              ? '已直接删除，实际可用空间以磁盘刷新为准。'
-                                              : '部分项目未完成，目录内容可能已改变，请重新扫描。')
-                                          : '隔离后仍占磁盘空间，可在「清理记录」恢复。',
-                                      style: const TextStyle(
+                                              ? tr('已直接删除，实际可用空间以磁盘刷新为准。',
+                                                  'Deleted, Refresh for updated free space. ')
+                                              : tr('部分项目未完成，目录内容可能已改变，请重新扫描。',
+                                                  'Some items failed, Some contents may have changed, Rescan. '))
+                                          : tr('隔离后仍占磁盘空间，可在「清理记录」恢复。',
+                                              'Quarantine still uses space, Restore from History. '),
+                                      style: TextStyle(
                                           fontSize: 13, color: muted)),
                               ])),
                       actions: running
@@ -1342,29 +1566,34 @@ class _DashboardState extends State<Dashboard> {
                                   onPressed: stopBatch
                                       ? null
                                       : () => update(() => stopBatch = true),
-                                  child: Text(stopBatch ? '正在完成当前项' : '停止后续清理'))
+                                  child: Text(stopBatch
+                                      ? tr('正在完成当前项', 'Finishing item')
+                                      : tr('停止后续清理', 'Stop after this item')))
                             ]
                           : [
                               TextButton(
                                   onPressed: () => Navigator.pop(ctx),
-                                  child: Text(finished ? '完成' : '取消')),
+                                  child: Text(finished
+                                      ? tr('完成', 'Done')
+                                      : tr('取消', 'Cancel'))),
                               if (!finished) ...[
                                 TextButton(
                                     onPressed: () async {
                                       final yes = await showDialog<bool>(
                                           context: ctx,
                                           builder: (d) => AlertDialog(
-                                                  title:
-                                                      const Text('永久删除，无法恢复'),
-                                                  content: Text(
-                                                      '将直接删除 ${items.length} 项（${size(bytesOf(items))}）。目录中途失败时可能只删除部分内容。'),
+                                                  title: Text(tr('永久删除，无法恢复',
+                                                      'Delete permanently, Cannot undo')),
+                                                  content: Text(tr(
+                                                      '将直接删除 ${items.length} 项（${size(bytesOf(items))}）。目录中途失败时可能只删除部分内容。',
+                                                      'Permanently delete ${items.length} items (${size(bytesOf(items))}). A failure may leave folders partially deleted. ')),
                                                   actions: [
                                                     TextButton(
                                                         onPressed: () =>
                                                             Navigator.pop(
                                                                 d, false),
-                                                        child:
-                                                            const Text('取消')),
+                                                        child: Text(tr(
+                                                            '取消', 'Cancel'))),
                                                     FilledButton(
                                                         style: FilledButton
                                                             .styleFrom(
@@ -1374,21 +1603,22 @@ class _DashboardState extends State<Dashboard> {
                                                         onPressed: () =>
                                                             Navigator.pop(
                                                                 d, true),
-                                                        child: const Text(
-                                                            '确认永久删除'))
+                                                        child: Text(tr('确认永久删除',
+                                                            'Delete permanently')))
                                                   ]));
                                       if (yes == true && ctx.mounted) {
                                         await execute(true);
                                       }
                                     },
-                                    child: const Text('永久删除',
+                                    child: Text(
+                                        tr('永久删除', 'Delete permanently'),
                                         style: TextStyle(
                                             color: Color(0xffba3030)))),
                                 FilledButton.icon(
                                     onPressed: () => execute(false),
-                                    icon: const Icon(Icons.inventory_2_outlined,
+                                    icon: Icon(Icons.inventory_2_outlined,
                                         size: 18),
-                                    label: const Text('移入隔离区'))
+                                    label: Text(tr('移入隔离区', 'Quarantine')))
                               ]
                             ]));
             }));
@@ -1398,7 +1628,8 @@ class _DashboardState extends State<Dashboard> {
       capacity = diskSpace();
       if (failures.isNotEmpty) {
         history.clear();
-        r.failure = '部分项目未完成，请重新扫描以更新结果';
+        r.failure =
+            tr('部分项目未完成，请重新扫描以更新结果', 'Some items failed, Rescan to refresh');
       }
       if (moved.isEmpty) return;
       history.clear();
@@ -1430,7 +1661,7 @@ class _DashboardState extends State<Dashboard> {
     showDialog<void>(
         context: context,
         builder: (ctx) => Dialog(
-            backgroundColor: Colors.white,
+            backgroundColor: surface,
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
             child: Container(
@@ -1451,43 +1682,45 @@ class _DashboardState extends State<Dashboard> {
                                     : Icons.description_rounded,
                                 color: palette[e.rule.group.index],
                                 size: 30)),
-                        const SizedBox(width: 10),
+                        SizedBox(width: 10),
                         Expanded(
-                            child: Text(itemName(e),
+                            child: Text(
+                                tr('${restriction(e) == null && !bulkEligible(e) ? "单选 · " : ""}${itemName(e)}',
+                                    '${restriction(e) == null && !bulkEligible(e) ? "Manual · " : ""}${itemName(e)}'),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontSize: 19,
                                     fontWeight: FontWeight.bold))),
                         IconButton(
-                            tooltip: '关闭',
+                            tooltip: tr('关闭', 'Close'),
                             onPressed: () => Navigator.pop(ctx),
-                            icon: const Icon(Icons.close_rounded, size: 19))
+                            icon: Icon(Icons.close_rounded, size: 19))
                       ]),
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                       SelectableText(e.path,
-                          style: const TextStyle(fontSize: 12, color: muted)),
-                      const SizedBox(height: 22),
+                          style: TextStyle(fontSize: 12, color: muted)),
+                      SizedBox(height: 22),
                       Row(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(size(e.bytes),
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontSize: 26, fontWeight: FontWeight.bold)),
                             const Spacer(),
                             Text(
-                                '${e.files} 个文件  ·  占已统计 ${(ratio * 100).toStringAsFixed(1)}%',
-                                style:
-                                    const TextStyle(color: muted, fontSize: 12))
+                                tr('${e.files} 个文件  ·  占已统计 ${(ratio * 100).toStringAsFixed(1)}%',
+                                    '${e.files} files  ·  Share ${(ratio * 100).toStringAsFixed(1)}%'),
+                                style: TextStyle(color: muted, fontSize: 12))
                           ]),
-                      const SizedBox(height: 9),
+                      SizedBox(height: 9),
                       LinearProgressIndicator(
                           value: ratio,
                           minHeight: 6,
                           borderRadius: BorderRadius.circular(4),
                           color: palette[e.rule.group.index],
                           backgroundColor: line),
-                      const SizedBox(height: 22),
+                      SizedBox(height: 22),
                       Container(
                           width: double.infinity,
                           padding: const EdgeInsets.all(16),
@@ -1500,47 +1733,55 @@ class _DashboardState extends State<Dashboard> {
                                 Row(children: [
                                   Icon(Icons.shield_outlined,
                                       color: color, size: 18),
-                                  const SizedBox(width: 6),
-                                  Text(e.rule.risk.label,
+                                  SizedBox(width: 6),
+                                  Text(local(e.rule.risk.label),
                                       style: TextStyle(
                                           fontWeight: FontWeight.w700,
                                           color: color)),
-                                  const SizedBox(width: 10),
+                                  SizedBox(width: 10),
                                   Expanded(
-                                      child: Text(e.rule.title,
+                                      child: Text(local(e.rule.title),
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                               color: muted, fontSize: 13)))
                                 ]),
-                                const SizedBox(height: 8),
-                                Text(e.rule.note,
-                                    style: const TextStyle(
-                                        height: 1.6, fontSize: 13))
+                                SizedBox(height: 8),
+                                Text(local(e.rule.note),
+                                    style: TextStyle(height: 1.6, fontSize: 13))
                               ])),
-                      const SizedBox(height: 14),
+                      SizedBox(height: 14),
                       Text(
-                          '根据路径判断，未核实备份和项目依赖。${page == 0 ? '已单列的子目录不重复计入。' : ''}${incomplete ? '当前扫描可能不完整。' : ''}',
-                          style: const TextStyle(
+                          tr('根据路径判断，未核实备份和项目依赖。',
+                                  'Based on path. Backups and dependencies not verified.') +
+                              (page == 0
+                                  ? tr('已单列的子目录不重复计入。',
+                                      ' Separately listed subfolders excluded.')
+                                  : '') +
+                              (incomplete
+                                  ? tr('当前扫描可能不完整。', ' Scan may be incomplete.')
+                                  : ''),
+                          style: TextStyle(
                               fontSize: 12, color: muted, height: 1.55)),
-                      const SizedBox(height: 12),
+                      SizedBox(height: 12),
                       if (restriction(e) != null)
-                        Text(restriction(e)!,
-                            style: const TextStyle(color: muted, fontSize: 12)),
+                        Text(local(restriction(e)!),
+                            style: TextStyle(color: muted, fontSize: 12)),
                       Row(children: [
                         TextButton.icon(
-                            icon: const Icon(Icons.copy_rounded, size: 16),
+                            icon: Icon(Icons.copy_rounded, size: 16),
                             onPressed: () async {
                               await Clipboard.setData(
                                   ClipboardData(text: e.path));
                               if (mounted && ctx.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                        content: Text('已复制完整路径'),
+                                    SnackBar(
+                                        content:
+                                            Text(tr('已复制完整路径', 'Path copied')),
                                         duration: Duration(seconds: 1)));
                                 Navigator.pop(ctx);
                               }
                             },
-                            label: const Text('复制路径')),
+                            label: Text(tr('复制路径', 'Copy path'))),
                         const Spacer(),
                         if (ready && restriction(e) == null)
                           TextButton.icon(
@@ -1548,8 +1789,8 @@ class _DashboardState extends State<Dashboard> {
                                 Navigator.pop(ctx);
                                 review([e]);
                               },
-                              icon: const Icon(Icons.delete_outline, size: 17),
-                              label: const Text('清理预览')),
+                              icon: Icon(Icons.delete_outline, size: 17),
+                              label: Text(tr('清理预览', 'Review'))),
                         if (e.folder)
                           FilledButton.icon(
                               onPressed: busy
@@ -1558,16 +1799,18 @@ class _DashboardState extends State<Dashboard> {
                                       Navigator.pop(ctx);
                                       start(e.path, drill: true);
                                     },
-                              icon: const Icon(Icons.folder_open, size: 17),
-                              label: Text(busy ? '扫描中' : '深入扫描'))
+                              icon: Icon(Icons.folder_open, size: 17),
+                              label: Text(busy
+                                  ? tr('扫描中', 'Scanning')
+                                  : tr('深入扫描', 'Explore')))
                       ])
                     ])))));
   }
 }
 
 Color riskColor(Risk risk) => switch (risk) {
-      Risk.review => const Color(0xffab670d),
-      Risk.protect => const Color(0xff466694),
+      Risk.review => dark ? const Color(0xffffc277) : const Color(0xffab670d),
+      Risk.protect => dark ? const Color(0xffbbd1ff) : const Color(0xff466694),
       Risk.build => teal,
       Risk.fetch => const Color(0xff7654ab),
       Risk.unknown => muted

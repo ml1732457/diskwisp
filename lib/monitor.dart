@@ -1,3 +1,4 @@
+import 'settings.dart';
 import 'usage.dart';
 import 'package:flutter/services.dart';
 import 'dart:async';
@@ -25,7 +26,9 @@ Future<List<Sample>> sample() async {
             ]
           : ['-A', '-o', 'pid=,pcpu=,rss=,comm='],
       stdoutEncoding: const Utf8Codec(allowMalformed: true));
-  if (output.exitCode != 0) throw Exception('无法读取系统进程列表');
+  if (output.exitCode != 0) {
+    throw Exception(tr('无法读取系统进程列表', 'Cannot read processes'));
+  }
   final rows = <Sample>[];
   final pattern = RegExp(r'^\s*(\d+)\s+([\d.,]+)\s+(\d+)\s+(.+)$');
   for (final line in const LineSplitter().convert(output.stdout as String)) {
@@ -38,7 +41,7 @@ Future<List<Sample>> sample() async {
       name: p.basename(m[4]!)
     ));
   }
-  if (rows.isEmpty) throw Exception('未取得进程数据');
+  if (rows.isEmpty) throw Exception(tr('未取得进程数据', 'No process data'));
   return rows;
 }
 
@@ -124,7 +127,7 @@ class _MonitorState extends State<Monitor> {
     final points = trend.map((pt) => flag ? pt.$1 : pt.$2).toList();
     return Expanded(
         child: Material(
-            color: flag ? const Color(0xffebf7fa) : const Color(0xffedf3ff),
+            color: flag ? accentBg : accentBg,
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
                 side: BorderSide(
@@ -143,13 +146,15 @@ class _MonitorState extends State<Monitor> {
                           Row(children: [
                             Icon(flag ? Icons.speed : Icons.memory,
                                 color: tint, size: 18),
-                            const SizedBox(width: 8),
+                            SizedBox(width: 8),
                             Text(
                                 flag
-                                    ? '整机 CPU'
+                                    ? tr('整机 CPU', 'System CPU')
                                     : u == null
-                                        ? '物理内存'
-                                        : '内存   ${size(u.used)} / ${size(u.total)}',
+                                        ? tr('物理内存', 'Physical memory')
+                                        : tr(
+                                            '内存   ${size(u.used)} / ${size(u.total)}',
+                                            'Memory   ${size(u.used)} / ${size(u.total)}'),
                                 style: TextStyle(
                                     color: tint,
                                     fontWeight: FontWeight.w600,
@@ -158,40 +163,41 @@ class _MonitorState extends State<Monitor> {
                             if (cpu == flag)
                               Icon(Icons.arrow_downward, size: 16, color: tint)
                           ]),
-                          const SizedBox(height: 5),
+                          SizedBox(height: 5),
                           Row(children: [
                             Text(
                                 rate == null
                                     ? '—'
                                     : '${(rate * 100).toStringAsFixed(1)}%',
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontSize: 25,
                                     fontWeight: FontWeight.w800,
                                     letterSpacing: -.5)),
-                            const SizedBox(width: 18),
+                            SizedBox(width: 18),
                             Expanded(
                                 child: Tooltip(
-                                    message: '最近 30 次整机占用率，纵轴 0–100%',
+                                    message: tr('最近 30 次整机占用率，纵轴 0–100%',
+                                        'Last 30 samples, range 0–100%'),
                                     child: SizedBox(
                                         height: 32,
                                         child: CustomPaint(
                                             painter: Spark(points, tint)))))
                           ]),
-                          const SizedBox(height: 5),
+                          SizedBox(height: 5),
                           LinearProgressIndicator(
                               value: rate ?? 0,
                               color: tint,
                               backgroundColor: tint.withAlpha(28),
                               borderRadius: BorderRadius.circular(4)),
-                          const SizedBox(height: 9),
+                          SizedBox(height: 9),
                           Text(
                               first == null
-                                  ? '读取中…'
-                                  : '最高  ·  $peak   ${first.name}',
+                                  ? tr('读取中…', 'Loading…')
+                                  : tr('最高  ·  $peak   ${first.name}',
+                                      'Peak  ·  $peak   ${first.name}'),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style:
-                                  const TextStyle(color: muted, fontSize: 13))
+                              style: TextStyle(color: muted, fontSize: 13))
                         ])))));
   }
 
@@ -205,21 +211,22 @@ class _MonitorState extends State<Monitor> {
       ..sort((a, b) =>
           cpu ? b.cpu.compareTo(a.cpu) : b.memory.compareTo(a.memory));
     return Column(children: [
-      Row(children: [metric(false), const SizedBox(width: 14), metric(true)]),
-      const SizedBox(height: 14),
+      Row(children: [metric(false), SizedBox(width: 14), metric(true)]),
+      SizedBox(height: 14),
       Row(children: [
-        Text('${shown.length} 个进程',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        const SizedBox(width: 7),
-        const Tooltip(
-            message:
+        Text(tr('${shown.length} 个进程', '${shown.length} processes'),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        SizedBox(width: 7),
+        Tooltip(
+            message: tr(
                 '整机内存按系统计数估算。进程条形以列表最高值为基准。驻留内存可能共享，不能直接累加。每个逻辑核心最高约 100%。',
+                'Estimated from system counters. Bars scale to the highest value. Resident memory can be shared, do not sum it. Each core supports up to 100%. '),
             child: Icon(Icons.info_outline, size: 16, color: muted)),
         const Spacer(),
-        Text(paused ? '已暂停' : '约 3 秒刷新',
-            style: const TextStyle(color: muted, fontSize: 12)),
+        Text(paused ? tr('已暂停', 'Paused') : tr('约 3 秒刷新', 'Every 3 s'),
+            style: TextStyle(color: muted, fontSize: 12)),
         IconButton(
-            tooltip: paused ? '继续' : '暂停',
+            tooltip: paused ? tr('继续', 'Resume') : tr('暂停', 'Pause'),
             onPressed: () {
               setState(() => paused = !paused);
               if (!paused) {
@@ -231,37 +238,36 @@ class _MonitorState extends State<Monitor> {
                 paused ? Icons.play_circle_outline : Icons.pause_circle_outline,
                 color: teal,
                 size: 21)),
-        const SizedBox(width: 8),
+        SizedBox(width: 8),
         SizedBox(
             width: 190,
             height: 35,
             child: TextField(
                 onChanged: (s) =>
                     setState(() => query = s.toLowerCase().trim()),
-                style: const TextStyle(fontSize: 13),
+                style: TextStyle(fontSize: 13),
                 decoration: InputDecoration(
                     isDense: true,
-                    hintText: '搜索进程或 PID',
-                    prefixIcon: const Icon(Icons.search, size: 17),
+                    hintText: tr('搜索进程或 PID', 'Search process or  PID'),
+                    prefixIcon: Icon(Icons.search, size: 17),
                     contentPadding: EdgeInsets.zero,
                     filled: true,
-                    fillColor: const Color(0xfff4f7f9),
+                    fillColor: soft,
                     border: OutlineInputBorder(
                         borderSide: BorderSide.none,
                         borderRadius: BorderRadius.circular(10)))))
       ]),
-      const SizedBox(height: 10),
+      SizedBox(height: 10),
       Container(
           height: 34,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-              color: const Color(0xfff5f7fa),
-              borderRadius: BorderRadius.circular(8)),
+              color: soft, borderRadius: BorderRadius.circular(8)),
           child: DefaultTextStyle(
-              style: const TextStyle(fontSize: 12, color: muted),
+              style: TextStyle(fontSize: 12, color: muted),
               child: Row(children: [
-                const Expanded(child: Text('进程名称')),
-                const SizedBox(width: 76, child: Text('PID')),
+                Expanded(child: Text(tr('进程名称', 'Process'))),
+                SizedBox(width: 76, child: Text('PID')),
                 for (final flag in [true, false])
                   SizedBox(
                       width: 111,
@@ -270,21 +276,21 @@ class _MonitorState extends State<Monitor> {
                           child: Row(
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [
-                                Text(flag ? 'CPU' : '驻留内存',
+                                Text(flag ? 'CPU' : tr('驻留内存', 'Memory'),
                                     style: TextStyle(
                                         color: cpu == flag ? teal : muted)),
                                 if (cpu == flag)
-                                  const Icon(Icons.arrow_downward,
+                                  Icon(Icons.arrow_downward,
                                       size: 14, color: teal)
                               ])))
               ]))),
-      if (error.isNotEmpty) Text(error),
+      if (error.isNotEmpty) Text(local(error)),
       Expanded(
           child: shown.isEmpty
               ? Center(
                   child: rows.isEmpty && error.isEmpty
                       ? const CircularProgressIndicator()
-                      : const Text('未找到匹配进程'))
+                      : Text(tr('未找到匹配进程', 'No matching processes')))
               : ListView.builder(
                   itemCount: shown.length,
                   itemBuilder: (_, i) {
@@ -297,25 +303,25 @@ class _MonitorState extends State<Monitor> {
                     return Container(
                         height: 50,
                         padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                             border: Border(
                                 bottom: BorderSide(color: line, width: .7))),
                         child: Row(children: [
                           AppMark(e.pid, e.name),
-                          const SizedBox(width: 10),
+                          SizedBox(width: 10),
                           Expanded(
                               child: Text(e.name,
                                   overflow: TextOverflow.ellipsis,
                                   maxLines: 1,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontWeight: FontWeight.w500,
                                       fontSize: 13))),
-                          const SizedBox(width: 8),
+                          SizedBox(width: 8),
                           SizedBox(
                               width: 76,
                               child: Text(e.pid.toString(),
-                                  style: const TextStyle(
-                                      color: muted, fontSize: 12))),
+                                  style:
+                                      TextStyle(color: muted, fontSize: 12))),
                           for (final flag in [true, false])
                             SizedBox(
                                 width: 111,
@@ -335,7 +341,7 @@ class _MonitorState extends State<Monitor> {
                                               color:
                                                   flag == cpu ? color : ink)),
                                       if (flag == cpu) ...[
-                                        const SizedBox(height: 4),
+                                        SizedBox(height: 4),
                                         SizedBox(
                                             width: 75,
                                             child: LinearProgressIndicator(

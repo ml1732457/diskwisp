@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'protection.dart';
 import 'package:path/path.dart' as p;
 import 'disk.dart';
 import 'rules.dart';
@@ -13,7 +14,12 @@ bool allowedPath(String path) {
   return quickFolders.any((root) => p.isWithin(root, target));
 }
 
+bool bulkEligible(Item e) =>
+    restriction(e) == null &&
+    e.rule.risk != Risk.fetch &&
+    !(e.rule.group == Group.dev && e.rule.risk == Risk.review);
 String? restriction(Item e) {
+  if (Protection.blocks(e.path)) return '已加入保护名单，或目录包含受保护内容。';
   if (!allowedPath(e.path) ||
       !(e.rule.group == Group.cache && e.rule.risk == Risk.review ||
           e.rule == buildCache(e.path))) {
@@ -27,6 +33,10 @@ String? restriction(Item e) {
 
 void checkTool(String path) {
   if (buildCache(path) == null) return;
+  final toolName = buildCache(path)!.title;
+  if (['pip', 'Yarn', 'Cargo', 'Playwright', 'Puppeteer'].contains(toolName)) {
+    return;
+  }
   final result = Platform.isMacOS
       ? Process.runSync('/bin/ps', ['-axo', 'comm='])
       : Process.runSync('tasklist.exe', ['/FO', 'CSV', '/NH']);
@@ -60,6 +70,7 @@ void checkParents(Disk disk, String path) {
 }
 
 void inspect(Item e, {bool permanent = false}) {
+  Protection.load();
   final reason = restriction(e);
   if (reason != null) throw reason;
   if (protectedWrapper(e.path)) throw '版本列表已变化，保留最新版本。';

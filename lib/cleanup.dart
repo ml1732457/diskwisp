@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'protection.dart';
 import 'dart:isolate';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
@@ -134,12 +135,41 @@ Future<void> clean(Item e, bool permanent) => Isolate.run(() {
       }
     });
 
+void archiveCopy(String path, Info info) {
+  final disk = Disk.open();
+  try {
+    Directory(vault).createSync();
+    checkParents(disk, p.join(vault, 'item'));
+    final dir = Directory(vault)
+        .createTempSync('QZ-${DateTime.now().millisecondsSinceEpoch}-');
+    File(p.join(dir.path, 'item.json')).writeAsStringSync(
+        jsonEncode({
+          'path': path,
+          'bytes': info.bytes,
+          'volume': info.volume,
+          'id': info.id,
+          'permanent': false,
+          'duplicate': true
+        }),
+        flush: true);
+    checkParents(disk, path);
+    if (disk.read(path) != info) throw '副本已变化';
+    moveExclusive(path, p.join(dir.path, 'payload'));
+    File(p.join(dir.path, 'status')).writeAsStringSync('已隔离', flush: true);
+  } finally {
+    disk.close();
+  }
+}
+
 Future<void> restore(Receipt entry) => Isolate.run(() {
+      Protection.load();
       final disk = Disk.open();
       try {
         if (!entry.recoverable ||
             p.dirname(entry.box) != vault ||
-            !allowedPath(entry.path)) {
+            Protection.blocks(entry.path) ||
+            !p.isAbsolute(entry.path) ||
+            p.normalize(entry.path) != entry.path) {
           throw '无法核实原路径。';
         }
         checkParents(disk, entry.payload);
@@ -147,7 +177,13 @@ Future<void> restore(Receipt entry) => Isolate.run(() {
         final data =
             jsonDecode(File(p.join(entry.box, 'item.json')).readAsStringSync());
         final meta = disk.read(entry.payload);
-        if (data['permanent'] != false ||
+        if ((!allowedPath(entry.path) &&
+                (data['duplicate'] != true ||
+                    meta == null ||
+                    meta.directory ||
+                    meta.links != 1 ||
+                    overlaps(entry.path, vault))) ||
+            data['permanent'] != false ||
             data['path'] != entry.path ||
             meta == null ||
             meta.skip ||

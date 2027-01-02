@@ -177,6 +177,8 @@ void scan((String, SendPort) request) async {
       }
 
       for (final entry in {
+        for (final pair in moreCaches.entries)
+          if (!pair.key.startsWith('Library/Caches/')) pair.key: pair.value,
         '.gradle/daemon': 'Gradle 后台服务',
         '.gradle/caches': 'Gradle 依赖缓存',
         '.gradle/wrapper/dists': 'Gradle 发行包',

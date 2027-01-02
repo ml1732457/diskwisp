@@ -1,3 +1,4 @@
+import 'settings.dart';
 import 'landscape.dart';
 import 'disk.dart';
 import 'dart:math' as math;
@@ -5,10 +6,10 @@ import 'package:flutter/material.dart';
 import 'rules.dart';
 import 'scan.dart';
 
-const ink = Color(0xff182c40),
-    teal = Color(0xff3465df),
-    muted = Color(0xff5d7084),
-    line = Color(0xffe5ecf1);
+Color get ink => dark ? const Color(0xffeef1ff) : const Color(0xff182c40);
+Color get teal => dark ? const Color(0xff99baff) : const Color(0xff3465df);
+Color get muted => dark ? const Color(0xffb3bfd7) : const Color(0xff5d7084);
+Color get line => dark ? const Color(0xff383f55) : const Color(0xffe5ecf1);
 const palette = [
   Color(0xff3973ed),
   Color(0xff20b2ae),
@@ -51,7 +52,7 @@ String size(int bytes) {
 }
 
 BoxDecoration get panel => BoxDecoration(
-    color: Colors.white,
+    color: surface,
     borderRadius: BorderRadius.circular(18),
     border: Border.all(color: line));
 
@@ -82,30 +83,31 @@ class Overview extends StatelessWidget {
                       children: [
                         Text(
                             r.root == systemRoot
-                                ? '系统盘  /  已统计'
-                                : '当前范围  /  已统计',
-                            style: const TextStyle(
+                                ? tr('系统盘  /  已统计', 'System drive  /  Scanned')
+                                : tr('当前范围  /  已统计', 'In scope  /  Scanned'),
+                            style: TextStyle(
                                 color: muted,
                                 fontWeight: FontWeight.w600,
                                 fontSize: 13)),
                         Text(size(r.bytes),
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 36,
                                 letterSpacing: -1.1,
                                 fontWeight: FontWeight.w800)),
                         if (s != null)
                           Text(
-                              '整卷已用 ${percent(s.total - s.free, s.total)}   ·   总容量 ${size(s.total)}   ·   可用 ${size(s.free)}',
-                              style: const TextStyle(fontSize: 13, color: ink))
+                              tr('整卷已用 ${percent(s.total - s.free, s.total)}   ·   总容量 ${size(s.total)}   ·   可用 ${size(s.free)}',
+                                  'Drive usage ${percent(s.total - s.free, s.total)}   ·   Total ${size(s.total)}   ·   Free ${size(s.free)}'),
+                              style: TextStyle(fontSize: 13, color: ink))
                       ])))),
-      const SizedBox(height: 18),
+      SizedBox(height: 18),
       ClipRRect(
           borderRadius: BorderRadius.circular(5),
           child: SizedBox(
               height: 14,
               child: Row(children: [
                 if (r.bytes == 0)
-                  const Expanded(
+                  Expanded(
                       child: ColoredBox(color: line, child: SizedBox.expand())),
                 for (final g in Group.values)
                   if (totals[g]! > 0)
@@ -113,18 +115,18 @@ class Overview extends StatelessWidget {
                         flex:
                             math.max(1, (totals[g]! / r.bytes * 10000).round()),
                         child: Tooltip(
-                            message: '${g.label}  ${size(totals[g]!)}',
+                            message: '${local(g.label)}  ${size(totals[g]!)}',
                             child: InkWell(
                                 onTap: () => select(g),
                                 child: Container(
                                     decoration: BoxDecoration(
                                         color: palette[g.index],
-                                        border: const Border(
+                                        border: Border(
                                             right: BorderSide(
-                                                color: Colors.white,
+                                                color: surface,
                                                 width: 1.5)))))))
               ]))),
-      const SizedBox(height: 10),
+      SizedBox(height: 10),
       LayoutBuilder(
           builder: (_, box) => Wrap(runSpacing: 3, children: [
                 for (final g in Group.values)
@@ -140,40 +142,43 @@ class Overview extends StatelessWidget {
                               onTap: () => select(g),
                               borderRadius: BorderRadius.circular(8),
                               child: Row(children: [
-                                const SizedBox(width: 5),
+                                SizedBox(width: 5),
                                 Container(
                                     width: 8,
                                     height: 8,
                                     decoration: BoxDecoration(
                                         color: palette[g.index],
                                         shape: BoxShape.circle)),
-                                const SizedBox(width: 7),
-                                Text(g.label,
-                                    style: const TextStyle(
-                                        fontSize: 12, color: muted)),
-                                const SizedBox(width: 7),
+                                SizedBox(width: 7),
+                                Text(local(g.label),
+                                    style:
+                                        TextStyle(fontSize: 12, color: muted)),
+                                SizedBox(width: 7),
                                 Flexible(
                                     child: FittedBox(
                                         child: Text(size(totals[g]!),
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                                 fontWeight: FontWeight.w600,
                                                 fontSize: 13))))
                               ])))),
                 if (s != null)
                   Tooltip(
-                      message: '整卷已用空间与已统计文件的差值。包含范围外文件、权限限制、快照等。共享块也可能导致重复统计。',
+                      message: tr(
+                          '整卷已用空间与已统计文件的差值。包含范围外文件、权限限制、快照等。共享块也可能导致重复统计。',
+                          'Used space outside the scan. Includes other folders, restricted items, and snapshots. Shared blocks may count twice. '),
                       child: SizedBox(
                           width: box.maxWidth / 4,
                           height: 32,
                           child: Row(children: [
-                            const SizedBox(width: 3),
-                            const Icon(Icons.info_outline,
-                                size: 14, color: muted),
-                            const SizedBox(width: 5),
+                            SizedBox(width: 3),
+                            Icon(Icons.info_outline, size: 14, color: muted),
+                            SizedBox(width: 5),
                             Flexible(
                                 child: FittedBox(
-                                    child: Text('整卷差额  ${size(gap)}',
-                                        style: const TextStyle(
+                                    child: Text(
+                                        tr('整卷差额  ${size(gap)}',
+                                            'Difference  ${size(gap)}'),
+                                        style: TextStyle(
                                             color: muted, fontSize: 12))))
                           ])))
               ]))

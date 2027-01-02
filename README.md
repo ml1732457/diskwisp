@@ -1,11 +1,26 @@
 <p align="center"><img src="assets/diskwisp.png" width="92" alt="DiskWisp"></p>
 <h1 align="center">DiskWisp</h1>
 <p align="center">看清磁盘空间去了哪里，选好再清理。</p>
-<p align="center">1.0.0 RC1 · macOS · Windows 实验支持 · MIT</p>
+<p align="center">1.0.1 · macOS · Windows 实验支持 · MIT</p>
 
 ![DiskWisp首页，含智能扫描、空间分析、照片与视频等入口](docs/images/home.png)
 
 DiskWisp是一款用 Flutter 编写的桌面空间分析工具。想腾出空间时，先用智能扫描找缓存和日志。想知道整块磁盘被谁占用时，再看空间概览、目录和大文件排行。扫描与图片比对均在本机完成。
+
+[English guide](docs/EN.md)
+
+## 1.0.1 更新
+
+- 左下角「设置」可切换简体中文和 English，外观可选择跟随系统、浅色或深色，偏好保存在本机。
+- 首页整合磁盘容量和常用工具，扫描完成后直接展示分类与勾选列表。
+
+![英文深色首页](docs/images/english-dark.png)
+
+
+- 重复文件按大小分组，再逐字节核实内容。每组保留一份，可逐项隔离并从清理记录恢复。仅比较文件内容，忽略标签和扩展属性。请优先选择本地、非同步的个人文件夹。
+- 添加自定义保护目录。保护覆盖目录内文件，也阻止整体清理其上级目录。
+- 智能扫描搜索保留选择，支持仅看已选。全选排除需要单项核实的开发缓存。
+- 增加开发工具缓存与本地模型的空间统计。模型仅统计，不参与清理。
 
 ## 第一次使用
 

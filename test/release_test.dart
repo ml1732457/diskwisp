@@ -1,3 +1,4 @@
+import 'package:diskwisp/settings.dart';
 import 'package:diskwisp/cleanup.dart' show runBatch;
 import 'package:diskwisp/scan.dart';
 import 'dart:io';
@@ -73,10 +74,42 @@ void main() {
     tester.view.physicalSize = const Size(850, 610);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final dir = Directory.systemTemp.createTempSync('dw-settings');
+    final original = settings.file;
+    settings.file = File(p.join(dir.path, 'settings.json'));
+    addTearDown(() {
+      settings.file = original;
+      settings.english = false;
+      settings.mode = ThemeMode.system;
+      dir.deleteSync(recursive: true);
+    });
     app.main();
     await tester.pump();
-    expect(find.text('照片与视频'), findsOneWidget);
+    expect(find.text('照片与视频'), findsWidgets);
     expect(find.text('清理记录'), findsOneWidget);
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsWidgets);
+    expect(find.text('Start scan'), findsOneWidget);
+    expect(Theme.of(tester.element(find.byType(SettingsPanel))).brightness,
+        Brightness.dark);
+    expect(
+        tester
+            .widget<Text>(find.text('Overview'))
+            .style!
+            .color!
+            .computeLuminance(),
+        greaterThan(0.55));
+    final saved = Preferences()..file = settings.file;
+    saved.load();
+    expect(saved.english, isTrue);
+    expect(saved.mode, ThemeMode.dark);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 }

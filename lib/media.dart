@@ -1,3 +1,4 @@
+import 'settings.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -49,7 +50,7 @@ Future<Uint8List> preview(String path) async {
   if (Platform.isMacOS) {
     return (await systemChannel.invokeMethod<Uint8List>('thumbnail', path))!;
   }
-  if (await File(path).length() > 50000000) throw '文件过大';
+  if (await File(path).length() > 50000000) throw tr('文件过大', 'File too large');
   return File(path).readAsBytes();
 }
 
@@ -187,7 +188,9 @@ class _MediaState extends State<MediaPanel> {
       final result = await Process.run(
           Platform.isMacOS ? '/usr/bin/open' : 'explorer.exe',
           Platform.isMacOS ? ['-R', path] : ['/select,', path]);
-      if (Platform.isMacOS && result.exitCode != 0) throw '无法定位';
+      if (Platform.isMacOS && result.exitCode != 0) {
+        throw tr('无法定位', 'Cannot locate');
+      }
     } catch (_) {
       if (mounted) await Clipboard.setData(ClipboardData(text: path));
     }
@@ -195,8 +198,8 @@ class _MediaState extends State<MediaPanel> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-          backgroundColor: Colors.white,
-          title: const Text('照片与视频'),
+          backgroundColor: surface,
+          title: Text(tr('照片与视频', 'Photos & video')),
           content: SizedBox(
               width: 740,
               height: 440,
@@ -206,32 +209,38 @@ class _MediaState extends State<MediaPanel> {
                     Text(widget.root,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: muted, fontSize: 12)),
-                    const SizedBox(height: 12),
+                        style: TextStyle(color: muted, fontSize: 12)),
+                    SizedBox(height: 12),
                     Row(children: [
                       ChoiceChip(
-                          label: Text('相似照片  ${pairs.length} 组'),
+                          label: Text(tr('相似照片  ${pairs.length} 组',
+                              'Similar photos  ${pairs.length} groups')),
                           selected: !video,
                           onSelected: (_) => setState(() => video = false)),
-                      const SizedBox(width: 10),
+                      SizedBox(width: 10),
                       ChoiceChip(
-                          label: Text('大视频  ${videos.length} 个'),
+                          label: Text(tr('大视频  ${videos.length} 个',
+                              'Large videos  ${videos.length} items')),
                           selected: video,
                           onSelected: (_) => setState(() => video = true)),
                       const Spacer(),
-                      Text('已比对 $photos 张 · 异常或跳过 $errors',
-                          style: const TextStyle(fontSize: 12, color: muted))
+                      Text(
+                          tr('已比对 $photos 张 · 异常或跳过 $errors',
+                              'Checked $photos photos · Skipped $errors'),
+                          style: TextStyle(fontSize: 12, color: muted))
                     ]),
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
                     if (running) const LinearProgressIndicator(minHeight: 2),
                     Expanded(
                         child: (video ? videos.isEmpty : pairs.isEmpty)
                             ? Center(
                                 child: Text(running
-                                    ? '正在本地分析…'
+                                    ? tr('正在本地分析…', 'Scanning locally…')
                                     : video
-                                        ? '未发现 ≥ 100 MB 的视频'
-                                        : '未发现相似照片'))
+                                        ? tr('未发现 ≥ 100 MB 的视频',
+                                            'No matches ≥ 100 MB videos')
+                                        : tr('未发现相似照片',
+                                            'No similar photos found')))
                             : ListView.builder(
                                 key: ValueKey(video),
                                 itemCount: video ? videos.length : pairs.length,
@@ -239,8 +248,7 @@ class _MediaState extends State<MediaPanel> {
                                   if (video) {
                                     final (path, n) = videos[i];
                                     return ListTile(
-                                        leading: const Icon(
-                                            Icons.movie_outlined,
+                                        leading: Icon(Icons.movie_outlined,
                                             color: teal),
                                         title: Text(p.basename(path)),
                                         subtitle: Text(path,
@@ -254,8 +262,10 @@ class _MediaState extends State<MediaPanel> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text('第 ${i + 1} 组 · ${group.length} 张',
-                                            style: const TextStyle(
+                                        Text(
+                                            tr('第 ${i + 1} 组 · ${group.length} 张',
+                                                'Group  ${i + 1} groups · ${group.length} photos'),
+                                            style: TextStyle(
                                                 fontWeight: FontWeight.w600,
                                                 fontSize: 14)),
                                         SizedBox(
@@ -271,18 +281,20 @@ class _MediaState extends State<MediaPanel> {
                                 })),
                     Text(
                         video
-                            ? '≥ 100 MB · 点击定位文件'
-                            : '按画面近似度分组，需人工核对。点击图片定位文件，跳过系统照片图库。',
-                        style: const TextStyle(fontSize: 12, color: muted))
+                            ? tr('≥ 100 MB · 点击定位文件',
+                                '≥ 100 MB · Click to reveal')
+                            : tr('按画面近似度分组，需人工核对。点击图片定位文件，跳过系统照片图库。',
+                                'Grouped by visual similarity, Review manually. Click to reveal, System libraries skipped. '),
+                        style: TextStyle(fontSize: 12, color: muted))
                   ])),
           actions: [
             if (running)
               TextButton(
                   onPressed: () => setState(() => stop = true),
-                  child: const Text('停止扫描')),
+                  child: Text(tr('停止扫描', 'Stop'))),
             FilledButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('完成'))
+                child: Text(tr('完成', 'Done')))
           ]);
 }
 
@@ -312,10 +324,10 @@ class _PhotoState extends State<PhotoTile> {
                             builder: (_, snap) => snap.hasData
                                 ? Image.memory(snap.data!,
                                     cacheWidth: 320, fit: BoxFit.contain)
-                                : const Icon(Icons.image_outlined))),
+                                : Icon(Icons.image_outlined))),
                     Text(p.basename(widget.path),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12))
+                        style: TextStyle(fontSize: 12))
                   ])))));
 }

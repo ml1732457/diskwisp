@@ -11,3 +11,4 @@ DiskWisp原创部分适用 [MIT](LICENSE)。下列素材和组件保留各自的
 | 系统图标、应用图标与字体 | 运行时由本机提供，仓库不分发已安装第三方应用的图标或系统字体 |
 
 依赖版本见 [pubspec.lock](pubspec.lock)。分发编译版本时保留 Flutter 生成的 flutter_assets/NOTICES.Z，其中包含引擎及其第三方组件的声明。更换 SDK、插件或图标后需重新核对许可和署名。
+语言和主题使用 Flutter SDK 的 flutter_localizations 和 intl。
